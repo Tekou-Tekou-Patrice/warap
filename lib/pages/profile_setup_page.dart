@@ -24,9 +24,37 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
   final city = TextEditingController();
   final neighborhood = TextEditingController();
   final sector = TextEditingController();
+  final title = TextEditingController();
+  final skills = TextEditingController();
+  final experience = TextEditingController();
+  final education = TextEditingController();
+  final companySlogan = TextEditingController();
+  final companyWebsite = TextEditingController();
+  final companyFoundedYear = TextEditingController();
+  final companySpecialties = TextEditingController();
   XFile? photo;
   String profileType = 'PARTICULIER';
+  bool available = false;
+  bool openForMissions = true;
   bool loading = false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    bio.dispose();
+    city.dispose();
+    neighborhood.dispose();
+    sector.dispose();
+    title.dispose();
+    skills.dispose();
+    experience.dispose();
+    education.dispose();
+    companySlogan.dispose();
+    companyWebsite.dispose();
+    companyFoundedYear.dispose();
+    companySpecialties.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -39,7 +67,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
           onTap: pickPhoto,
           child: CircleAvatar(
             radius: 48,
-            backgroundColor: const Color(0xFFFFE3CB),
+            backgroundColor: paleYellow,
             backgroundImage: photo == null
                 ? null
                 : FileImage(File(photo!.path)),
@@ -95,6 +123,32 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
               prefixIcon: Icon(Icons.business_center_outlined),
             ),
           ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: companySlogan,
+            decoration: const InputDecoration(labelText: 'Slogan'),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: companyFoundedYear,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Année de création'),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: companyWebsite,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(labelText: 'Site web'),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: companySpecialties,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Spécialités',
+              hintText: 'Séparez les spécialités par des virgules',
+            ),
+          ),
         ],
         const SizedBox(height: 14),
         TextField(
@@ -117,10 +171,55 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
           controller: bio,
           maxLines: 4,
           decoration: const InputDecoration(
-            labelText: 'Bio et compétences',
+            labelText: 'Présentation',
             alignLabelWithHint: true,
             prefixIcon: Icon(Icons.edit_note),
           ),
+        ),
+        const SizedBox(height: 14),
+        if (profileType != 'ENTREPRISE') ...[
+          TextField(
+            controller: title,
+            decoration: const InputDecoration(
+              labelText: 'Titre professionnel',
+              hintText: 'Ex. : Électricien bâtiment',
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        TextField(
+          controller: skills,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'Compétences',
+            hintText: 'Séparez les compétences par des virgules',
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (profileType != 'ENTREPRISE') ...[
+          TextField(
+            controller: experience,
+            maxLines: 3,
+            decoration: const InputDecoration(labelText: 'Expérience'),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: education,
+            maxLines: 2,
+            decoration: const InputDecoration(labelText: 'Formation'),
+          ),
+        ],
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Disponible pour de nouvelles missions'),
+          value: available,
+          onChanged: (value) => setState(() => available = value),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Ouvert aux missions'),
+          value: openForMissions,
+          onChanged: (value) => setState(() => openForMissions = value),
         ),
         const SizedBox(height: 24),
         FilledButton(
@@ -131,7 +230,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
           ),
           child: loading
               ? const CircularProgressIndicator(color: Colors.white)
-              : const Text('Continuer vers KwataJob'),
+              : const Text('Continuer vers WARAP'),
         ),
       ],
     ),
@@ -148,7 +247,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
     try {
       String? photoUrl;
       if (photo != null) {
-        photoUrl = await api.uploadMedia(photo!, 'PHOTO');
+        photoUrl = (await api.uploadMedia(photo!, 'PHOTO')).url;
       }
       await api.post('/api/profils?userId=${widget.userId}', {
         'nom': name.text.trim(),
@@ -158,7 +257,28 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
         'type': profileType,
         'secteur': sector.text.trim(),
         'photoUrl': photoUrl,
+        'competences': skills.text.trim(),
+        'disponible': available,
+        'ouvertAuxMissions': openForMissions,
+        if (profileType != 'ENTREPRISE') ...{
+          'titre': title.text.trim(),
+          'experience': experience.text.trim(),
+          'formation': education.text.trim(),
+        },
       });
+      if (profileType == 'ENTREPRISE') {
+        await api.put('/api/entreprises/utilisateur/${widget.userId}', {
+          'nom': name.text.trim(),
+          'description': bio.text.trim(),
+          'ville': city.text.trim(),
+          'secteur': sector.text.trim(),
+          'logoUrl': photoUrl,
+          'slogan': companySlogan.text.trim(),
+          'siteWeb': companyWebsite.text.trim(),
+          'anneeCreation': int.tryParse(companyFoundedYear.text.trim()),
+          'specialites': companySpecialties.text.trim(),
+        });
+      }
       final preferences = await SharedPreferences.getInstance();
       await preferences.setBool('profile_complete_${widget.userId}', true);
       widget.onDone();

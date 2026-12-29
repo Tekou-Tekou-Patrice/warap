@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../components/common.dart';
+import '../components/wallet_transfer_dialog.dart';
 import 'author_profile_page.dart';
 import '../services/api.dart';
 import '../theme/app_theme.dart';
@@ -36,6 +37,7 @@ class _ResponsesPageState extends State<ResponsesPage> {
         result.add({
           'need': need,
           'application': application as Map<String, dynamic>,
+          'senderId': widget.userId,
         });
       }
     }
@@ -45,34 +47,42 @@ class _ResponsesPageState extends State<ResponsesPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Réponses reçues')),
-    body: FutureBuilder<List<Map<String, dynamic>>>(
-      future: responses,
-      builder: (_, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snapshot.hasError) {
-          return const Empty(
-            icon: Icons.wifi_off,
-            text: 'Impossible de charger les réponses.',
-          );
-        }
-        final data = snapshot.data ?? [];
-        if (data.isEmpty) {
-          return const Empty(
-            icon: Icons.mark_email_unread_outlined,
-            text: 'Aucune candidature reçue pour vos besoins.',
-          );
-        }
-        return RefreshIndicator(
-          onRefresh: () async => setState(() => responses = loadResponses()),
-          child: ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: data.length,
-            itemBuilder: (_, index) => ResponseCard(item: data[index]),
+    body: Column(
+      children: [
+        const PaymentSafetyNotice(),
+        Expanded(
+          child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: responses,
+            builder: (_, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return const Empty(
+                  icon: Icons.wifi_off,
+                  text: 'Impossible de charger les réponses.',
+                );
+              }
+              final data = snapshot.data ?? [];
+              if (data.isEmpty) {
+                return const Empty(
+                  icon: Icons.mark_email_unread_outlined,
+                  text: 'Aucune candidature reçue pour vos besoins.',
+                );
+              }
+              return RefreshIndicator(
+                onRefresh: () async =>
+                    setState(() => responses = loadResponses()),
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: data.length,
+                  itemBuilder: (_, index) => ResponseCard(item: data[index]),
+                ),
+              );
+            },
           ),
-        );
-      },
+        ),
+      ],
     ),
   );
 }
@@ -96,7 +106,7 @@ class ResponseCard extends StatelessWidget {
             Row(
               children: [
                 const CircleAvatar(
-                  backgroundColor: Color(0xFFFFE3CB),
+                  backgroundColor: paleYellow,
                   child: Icon(Icons.person, color: orange),
                 ),
                 const SizedBox(width: 10),
@@ -127,7 +137,9 @@ class ResponseCard extends StatelessWidget {
               style: const TextStyle(color: green, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 OutlinedButton(
                   onPressed: application['travailleurId'] == null
@@ -145,7 +157,6 @@ class ResponseCard extends StatelessWidget {
                         ),
                   child: const Text('Voir le profil'),
                 ),
-                const SizedBox(width: 8),
                 FilledButton(
                   onPressed:
                       application['id'] == null ||
@@ -153,6 +164,30 @@ class ResponseCard extends StatelessWidget {
                       ? null
                       : () => _accept(context),
                   child: const Text('Sélectionner'),
+                ),
+                OutlinedButton.icon(
+                  onPressed:
+                      application['travailleurId'] == null ||
+                          item['senderId'] == null
+                      ? null
+                      : () => showDialog<bool>(
+                          context: context,
+                          builder: (_) => WalletTransferDialog(
+                            senderId: item['senderId'].toString(),
+                            initialRecipient: {
+                              'userId': application['travailleurId'],
+                              'nom':
+                                  application['travailleurNom'] ??
+                                  application['profilNom'],
+                              'telephone': application['travailleurTelephone'],
+                            },
+                            initialAmount: application['devis']?.toString(),
+                            description:
+                                'Paiement pour la mission « ${need['titre'] ?? 'Mission'} »',
+                          ),
+                        ),
+                  icon: const Icon(Icons.send_outlined),
+                  label: const Text('Envoyer sur son wallet'),
                 ),
               ],
             ),

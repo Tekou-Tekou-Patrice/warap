@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../components/wallet_password_dialog.dart';
 import '../services/api.dart';
 import '../theme/app_theme.dart';
 
@@ -16,7 +17,6 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   bool loading = false;
   bool enterprise = false;
   Map<String, dynamic>? settings;
-  double? walletBalance;
   late Future<dynamic> activeSubscription;
 
   @override
@@ -28,15 +28,12 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     Future.wait([
       api.get('/api/profils/utilisateur/${widget.userId}'),
       api.get('/api/admin/settings'),
-      api.get('/api/wallets/${widget.userId}'),
     ]).then((results) {
       final profile = results[0];
       if (mounted) {
         setState(() {
           enterprise = profile is Map && profile['type'] == 'ENTREPRISE';
           settings = results[1] as Map<String, dynamic>;
-          final wallet = results[2] as Map<String, dynamic>;
-          walletBalance = double.tryParse(wallet['solde']?.toString() ?? '');
           if (enterprise) type = 'MENSUEL';
         });
       }
@@ -92,7 +89,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                   leading: Icon(Icons.info_outline, color: orange),
                   title: Text('Aucun abonnement actif'),
                   subtitle: Text(
-                    'Choisissez une formule ci-dessous pour publier davantage de vidéos.',
+                    'Choisissez un abonnement mensuel ou annuel pour accéder à toutes les fonctionnalités premium, ou la formule ponctuelle pour une vidéo.',
                   ),
                 ),
               );
@@ -118,12 +115,12 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         ),
         const SizedBox(height: 16),
         const Text(
-          'Autres abonnements',
+          'Formules disponibles',
           style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
         Text(
-          'Choisissez la formule qui correspond à votre utilisation.',
+          'L’abonnement mensuel ou annuel donne accès à toutes les fonctionnalités premium. La formule par vidéo reste une option ponctuelle réservée aux vidéos.',
           style: TextStyle(color: Colors.grey.shade600),
         ),
         const SizedBox(height: 20),
@@ -132,7 +129,8 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
             value: 'PAR_VIDEO',
             icon: Icons.video_library_outlined,
             title: 'Par vidéo',
-            subtitle: 'Publier une vidéo supplémentaire',
+            subtitle:
+                'Option ponctuelle : publier une vidéo supplémentaire uniquement',
             price: formatAmount(
               double.tryParse(
                     settings?['individualPublicationPrice']?.toString() ?? '',
@@ -153,7 +151,8 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
           value: 'MENSUEL',
           icon: Icons.calendar_month_outlined,
           title: enterprise ? 'Mensuel entreprise' : 'Mensuel particulier',
-          subtitle: 'Publier des vidéos pendant un mois',
+          subtitle:
+              'Accès à toutes les fonctionnalités premium pendant un mois',
           price:
               '${formatAmount(double.tryParse(settings?[enterprise ? 'businessMonthlyPrice' : 'individualMonthlyPrice']?.toString() ?? '') ?? 5000)} / mois',
         ),
@@ -170,21 +169,11 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         ),
         const SizedBox(height: 10),
         Text(
-          'Montant retiré du wallet : ${amount.toStringAsFixed(0)} FCFA. '
-          'Un dépôt confirmé est obligatoire avant l’activation. '
-          'Solde actuel : ${walletBalance?.toStringAsFixed(0) ?? '—'} FCFA.',
+          'Montant retiré du portefeuille : ${amount.toStringAsFixed(0)} FCFA. '
+          'Votre mot de passe sera demandé avant le paiement.',
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
         ),
-        if (walletBalance != null && walletBalance! < amount)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'Solde insuffisant. Déposez ${(amount - walletBalance!).toStringAsFixed(0)} FCFA avant de continuer.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.red),
-            ),
-          ),
       ],
     ),
   );
@@ -212,22 +201,19 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   );
 
   Future<void> submit() async {
-    if (walletBalance != null && walletBalance! < amount) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Solde insuffisant : ${amount.toStringAsFixed(0)} FCFA sont nécessaires.',
-          ),
-        ),
-      );
-      return;
-    }
+    final password = await requestWalletPassword(
+      context,
+      title: 'Confirmer l’abonnement',
+      message:
+          'Entrez le mot de passe de votre compte pour payer cet abonnement.',
+    );
+    if (password == null || !mounted) return;
     setState(() => loading = true);
     try {
       await api.post('/api/abonnements/demande?userId=${widget.userId}', {
         'type': type,
         'montant': amount,
-      });
+      }, walletPassword: password);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Demande d’abonnement envoyée.')),

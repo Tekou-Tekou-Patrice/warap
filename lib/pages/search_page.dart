@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../components/common.dart';
@@ -20,6 +22,8 @@ class _SearchPageState extends State<SearchPage> {
   List<dynamic> profiles = [];
   List<dynamic> companies = [];
   String? error;
+  Timer? searchDebounce;
+  int searchRequest = 0;
 
   @override
   void initState() {
@@ -29,12 +33,14 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   void dispose() {
+    searchDebounce?.cancel();
     controller.dispose();
     super.dispose();
   }
 
   Future<void> search() async {
-    FocusManager.instance.primaryFocus?.unfocus();
+    searchDebounce?.cancel();
+    final request = ++searchRequest;
     setState(() {
       loading = true;
       error = null;
@@ -43,20 +49,30 @@ class _SearchPageState extends State<SearchPage> {
     try {
       final encoded = Uri.encodeQueryComponent(query);
       final results = await Future.wait([
-        api.get('/api/profils?query=$encoded&type=PARTICULIER'),
-        api.get('/api/entreprises?query=$encoded'),
+        api.get('/api/profils?query=$encoded&type=PARTICULIER', cache: true),
+        api.get('/api/entreprises?query=$encoded', cache: true),
       ]);
-      if (mounted) {
+      if (mounted && request == searchRequest) {
         setState(() {
           profiles = (results[0] as List?) ?? [];
           companies = (results[1] as List?) ?? [];
         });
       }
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted && request == searchRequest) {
+        setState(() => error = e.toString());
+      }
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted && request == searchRequest) {
+        setState(() => loading = false);
+      }
     }
+  }
+
+  void _scheduleSearch(String value) {
+    query = value.trim();
+    searchDebounce?.cancel();
+    searchDebounce = Timer(const Duration(milliseconds: 350), search);
   }
 
   @override
@@ -70,11 +86,7 @@ class _SearchPageState extends State<SearchPage> {
             controller: controller,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => search(),
-            onChanged: (value) {
-              if (value.trim().isEmpty && query.isNotEmpty) {
-                search();
-              }
-            },
+            onChanged: _scheduleSearch,
             decoration: InputDecoration(
               hintText: 'Nom, métier, ville ou secteur',
               prefixIcon: const Icon(Icons.search),
@@ -146,7 +158,7 @@ class _SearchPageState extends State<SearchPage> {
             leading: _avatar(profile['photoUrl']?.toString(), Icons.person),
             title: Text(name),
             subtitle: Text(
-              '${profile['ville'] ?? 'Cameroun'} · ${profile['bio'] ?? 'Profil KwataJob'}',
+              '${profile['ville'] ?? 'Cameroun'} · ${(profile['titre']?.toString() ?? '').isNotEmpty ? profile['titre'] : (profile['bio'] ?? 'Profil WARAP')}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),

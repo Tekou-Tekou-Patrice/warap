@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
-const orange = Color(0xFFF4C430);
+const yellow = Color(0xFFF4C430);
+const orange = yellow;
 const green = Color(0xFF159447);
 const red = Color(0xFFD93B3B);
+const paleYellow = Color(0xFFFFF3C4);
+const paleRed = Color(0xFFFFE1E1);
 const ink = Color(0xFF17202A);
 const background = Color(0xFFF8F7F4);
 
@@ -12,7 +15,8 @@ ThemeData buildAppTheme() => ThemeData(
   colorScheme: ColorScheme.fromSeed(
     seedColor: green,
     primary: green,
-    secondary: orange,
+    secondary: yellow,
+    tertiary: red,
     error: red,
   ),
   inputDecorationTheme: InputDecorationTheme(
@@ -33,7 +37,8 @@ ThemeData buildDarkTheme() => ThemeData(
     seedColor: green,
     brightness: Brightness.dark,
     primary: green,
-    secondary: orange,
+    secondary: yellow,
+    tertiary: red,
     error: red,
   ),
   inputDecorationTheme: InputDecorationTheme(

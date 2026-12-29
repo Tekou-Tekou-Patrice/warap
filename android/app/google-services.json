@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "336303839271",
+    "project_id": "warap-a3e7c",
+    "storage_bucket": "warap-a3e7c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:336303839271:android:c6af21b2838e4f07791602",
+        "android_client_info": {
+          "package_name": "com.example.kwatajob"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDOSl2lIJohugg5UGq2w4EDWYAmh3szMwU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

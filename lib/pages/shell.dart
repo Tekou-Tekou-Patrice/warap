@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../services/analytics.dart';
 import '../components/publish_sheet.dart';
 import '../components/creation_sheets.dart';
 import 'feed_page.dart';
@@ -13,6 +16,11 @@ import 'contact_page.dart';
 import 'admin_page.dart';
 import 'subscription_page.dart';
 import 'product_conversations_page.dart';
+import 'company_dashboard_page.dart';
+import 'events_page.dart';
+import 'notifications_page.dart';
+import 'ambassador_proposals_page.dart';
+import 'ambassador_space_page.dart';
 import '../services/api.dart';
 import '../theme/app_theme.dart';
 
@@ -36,12 +44,25 @@ class _ShellState extends State<Shell> {
   int tab = 0;
   late Future<dynamic> drawerProfile;
   bool isAdmin = false;
+  int _unreadNotifications = 0;
+  Timer? _notificationRefreshTimer;
 
   @override
   void initState() {
     super.initState();
     drawerProfile = _loadProfile();
     _loadAdminRole();
+    unawaited(_refreshUnreadNotifications());
+    _notificationRefreshTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => unawaited(_refreshUnreadNotifications()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _notificationRefreshTimer?.cancel();
+    super.dispose();
   }
 
   Future<dynamic> _loadProfile() => api.getProfile(widget.userId);
@@ -76,6 +97,7 @@ class _ShellState extends State<Shell> {
           setState(() {
             drawerProfile = _loadProfile();
           });
+          unawaited(_refreshUnreadNotifications());
         }
       },
       body: Stack(
@@ -97,6 +119,41 @@ class _ShellState extends State<Shell> {
               ),
             ),
           ),
+          if (tab == 0)
+            Positioned(
+              top: 0,
+              right: 8,
+              child: SafeArea(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Notifications',
+                      onPressed: _showNotifications,
+                      icon: Badge(
+                        isLabelVisible: _unreadNotifications > 0,
+                        label: Text(
+                          _unreadNotifications > 99
+                              ? '99+'
+                              : '$_unreadNotifications',
+                        ),
+                        child: const Icon(Icons.notifications_none),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Rechercher un utilisateur',
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              SearchPage(currentUserId: widget.userId),
+                        ),
+                      ),
+                      icon: const Icon(Icons.search),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
       drawer: _buildDrawer(),
@@ -127,22 +184,26 @@ class _ShellState extends State<Shell> {
                   child: Row(
                     children: [
                       _navItem(0, Icons.home_outlined, 'Accueil'),
-                      _navItem(1, Icons.work_outline, 'Besoins'),
+                      _navItem(1, Icons.handyman_outlined, 'Missions'),
                       Expanded(
                         child: Center(
-                          child: GestureDetector(
-                            onTap: openPublisher,
-                            child: Container(
-                              width: 62,
-                              height: 62,
-                              decoration: const BoxDecoration(
-                                color: orange,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.add,
-                                color: Colors.white,
-                                size: 34,
+                          child: Tooltip(
+                            message:
+                                'Créer une réalisation, une mission ou un produit',
+                            child: GestureDetector(
+                              onTap: openPublisher,
+                              child: Container(
+                                width: 62,
+                                height: 62,
+                                decoration: const BoxDecoration(
+                                  color: orange,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.add,
+                                  color: Colors.white,
+                                  size: 34,
+                                ),
                               ),
                             ),
                           ),
@@ -164,7 +225,15 @@ class _ShellState extends State<Shell> {
   Widget _navItem(int index, IconData icon, String label) => Expanded(
     child: InkWell(
       borderRadius: BorderRadius.circular(24),
-      onTap: () => setState(() => tab = index),
+      onTap: () {
+        if (tab == index) return;
+        analytics.track(
+          widget.userId,
+          'feature_used',
+          feature: const ['feed', 'jobs', 'store', 'profile'][index],
+        );
+        setState(() => tab = index);
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
@@ -241,6 +310,34 @@ class _ShellState extends State<Shell> {
               );
             },
           ),
+          FutureBuilder<dynamic>(
+            future: drawerProfile,
+            builder: (_, snapshot) {
+              final profile = snapshot.data;
+              if (profile is! Map || profile['type'] != 'PARTICULIER') {
+                return const SizedBox.shrink();
+              }
+              return _drawerItem(
+                Icons.campaign_outlined,
+                'Propositions ambassadeur',
+                () => _push(AmbassadorProposalsPage(userId: widget.userId)),
+              );
+            },
+          ),
+          FutureBuilder<dynamic>(
+            future: drawerProfile,
+            builder: (_, snapshot) {
+              final profile = snapshot.data;
+              if (profile is! Map || profile['type'] != 'PARTICULIER') {
+                return const SizedBox.shrink();
+              }
+              return _drawerItem(
+                Icons.business_outlined,
+                'Mes entreprises ambassadrices',
+                () => _push(AmbassadorSpacePage(userId: widget.userId)),
+              );
+            },
+          ),
           _drawerItem(
             Icons.search,
             'Rechercher un profil ou une entreprise',
@@ -259,7 +356,8 @@ class _ShellState extends State<Shell> {
           _drawerItem(
             Icons.notifications_active_outlined,
             'Notifications',
-            () => _push(ResponsesPage(userId: widget.userId)),
+            () => _push(const NotificationsPage()),
+            badgeCount: _unreadNotifications,
           ),
           _drawerItem(
             Icons.chat_outlined,
@@ -272,11 +370,24 @@ class _ShellState extends State<Shell> {
             () => _push(SubscriptionPage(userId: widget.userId)),
           ),
           _drawerItem(
-            Icons.storefront_outlined,
-            'Publier un produit',
-            _publishProduct,
+            Icons.school_outlined,
+            'Formations et séminaires',
+            () => _push(EventsPage(userId: widget.userId)),
           ),
-          _drawerItem(Icons.work_outline, 'Publier un besoin', _publishNeed),
+          FutureBuilder<dynamic>(
+            future: drawerProfile,
+            builder: (_, snapshot) {
+              final profile = snapshot.data;
+              if (profile is! Map || profile['type'] != 'ENTREPRISE') {
+                return const SizedBox.shrink();
+              }
+              return _drawerItem(
+                Icons.business_center_outlined,
+                'Espace entreprise',
+                () => _push(CompanyDashboardPage(userId: widget.userId)),
+              );
+            },
+          ),
           _drawerItem(
             Icons.help_outline,
             'Aide et sécurité',
@@ -318,33 +429,49 @@ class _ShellState extends State<Shell> {
     String label,
     VoidCallback onTap, {
     Color? color,
+    int badgeCount = 0,
   }) => ListTile(
     leading: Icon(icon, color: color),
     title: Text(label),
+    trailing: badgeCount > 0
+        ? Badge(label: Text(badgeCount > 99 ? '99+' : '$badgeCount'))
+        : null,
     onTap: onTap,
   );
 
   Future<void> _push(Widget page) async {
     Navigator.pop(context);
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    await _refreshUnreadNotifications();
   }
 
-  Future<void> _publishProduct() async {
-    Navigator.pop(context);
-    await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => PublishProductSheet(userId: widget.userId),
-    );
+  Future<void> _showNotifications() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const NotificationsPage()));
+    await _refreshUnreadNotifications();
   }
 
-  Future<void> _publishNeed() async {
-    Navigator.pop(context);
-    await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => PublishNeedSheet(userId: widget.userId),
-    );
+  Future<void> _refreshUnreadNotifications() async {
+    try {
+      final response = await api.get(
+        '/api/notifications/utilisateur/${widget.userId}',
+      );
+      if (response is! List) {
+        throw const FormatException('Liste de notifications invalide.');
+      }
+      final count = response
+          .whereType<Map<String, dynamic>>()
+          .where((notification) => notification['lue'] != true)
+          .length;
+      if (mounted && count != _unreadNotifications) {
+        setState(() => _unreadNotifications = count);
+      }
+    } catch (error) {
+      debugPrint(
+        'Impossible de mettre à jour le badge de notifications : $error',
+      );
+    }
   }
 
   Future<void> openPublisher() async {

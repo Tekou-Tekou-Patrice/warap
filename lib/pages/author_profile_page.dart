@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../components/common.dart';
+import '../components/professional_sections.dart';
 import '../services/api.dart';
 import '../theme/app_theme.dart';
 
@@ -23,15 +24,23 @@ class AuthorProfilePage extends StatefulWidget {
 class _AuthorProfilePageState extends State<AuthorProfilePage> {
   late Future<dynamic> profile = api.get(
     '/api/profils/utilisateur/${widget.userId}',
+    cache: true,
+  );
+  late Future<dynamic> company = api.get(
+    '/api/entreprises/utilisateur/${widget.userId}',
+    cache: true,
   );
   late Future<dynamic> publications = api.get(
     '/api/publications/auteur/${widget.userId}',
+    cache: true,
   );
   late Future<dynamic> products = api.get(
     '/api/produits/utilisateur/${widget.userId}',
+    cache: true,
   );
   late Future<dynamic> needs = api.get(
     '/api/besoins/utilisateur/${widget.userId}',
+    cache: true,
   );
 
   @override
@@ -39,80 +48,124 @@ class _AuthorProfilePageState extends State<AuthorProfilePage> {
     appBar: AppBar(title: Text(widget.name)),
     body: Column(
       children: [
-        FutureBuilder<dynamic>(
-          future: profile,
-          builder: (_, snapshot) {
-            final data = snapshot.data as Map<String, dynamic>?;
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-              child: Column(
-                children: [
-                  _profileAvatar(data?['photoUrl']?.toString()),
-                  const SizedBox(height: 8),
-                  Text(
-                    data?['nom']?.toString() ?? widget.name,
-                    style: const TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    data?['ville']?.toString() ?? 'Cameroun',
-                    style: TextStyle(color: Colors.grey.shade600),
-                  ),
-                  if (data?['type'] != null) ...[
-                    const SizedBox(height: 4),
-                    Chip(
-                      avatar: Icon(
-                        data?['type'] == 'ENTREPRISE'
-                            ? Icons.business_outlined
-                            : Icons.person_outline,
-                        size: 16,
-                      ),
-                      label: Text(
-                        data?['type'] == 'ENTREPRISE'
-                            ? 'Entreprise'
-                            : 'Particulier',
-                      ),
-                    ),
-                  ],
-                  if (data?['secteur'] != null &&
-                      data!['secteur'].toString().isNotEmpty)
-                    Text(
-                      data['secteur'].toString(),
-                      style: const TextStyle(
-                        color: green,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  if (data?['bio'] != null) ...[
-                    const SizedBox(height: 8),
-                    Text(data!['bio'].toString(), textAlign: TextAlign.center),
-                  ],
-                  if (data?['telephone'] != null) ...[
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: () => _contact(data!['telephone'].toString()),
-                      icon: const Icon(Icons.phone_outlined),
-                      label: const Text('Contacter'),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+        Flexible(
+          flex: 4,
+          child: SingleChildScrollView(
+            child: FutureBuilder<dynamic>(
+              future: profile,
+              builder: (_, snapshot) {
+                final data = snapshot.data as Map<String, dynamic>?;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                  child: Column(
                     children: [
-                      const Icon(Icons.star, color: Colors.amber, size: 18),
-                      Text(' ${data?['noteMoyenne'] ?? 'Nouveau'}'),
-                      const SizedBox(width: 20),
-                      Text('${data?['nbAvis'] ?? 0} avis'),
+                      _profileAvatar(data?['photoUrl']?.toString()),
+                      const SizedBox(height: 8),
+                      Text(
+                        data?['nom']?.toString() ?? widget.name,
+                        style: const TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        data?['ville']?.toString() ?? 'Cameroun',
+                        style: TextStyle(color: Colors.grey.shade600),
+                      ),
+                      if (data?['type'] != null) ...[
+                        const SizedBox(height: 4),
+                        Chip(
+                          avatar: Icon(
+                            data?['type'] == 'ENTREPRISE'
+                                ? Icons.business_outlined
+                                : Icons.person_outline,
+                            size: 16,
+                          ),
+                          label: Text(
+                            data?['type'] == 'ENTREPRISE'
+                                ? 'Entreprise'
+                                : 'Particulier',
+                          ),
+                        ),
+                      ],
+                      if (data?['secteur'] != null &&
+                          data!['secteur'].toString().isNotEmpty)
+                        Text(
+                          data['secteur'].toString(),
+                          style: const TextStyle(
+                            color: green,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      if (data?['bio'] != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          data!['bio'].toString(),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                      if (data != null) ...[
+                        const SizedBox(height: 10),
+                        StatusBadges(data),
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: ProfileStory(data),
+                        ),
+                        if (data['type'] == 'ENTREPRISE') ...[
+                          const SizedBox(height: 8),
+                          FutureBuilder<dynamic>(
+                            future: company,
+                            builder: (_, companySnapshot) {
+                              if (companySnapshot.hasError) {
+                                return const Text(
+                                  'La page entreprise est momentanément indisponible.',
+                                  textAlign: TextAlign.center,
+                                );
+                              }
+                              final companyData =
+                                  companySnapshot.data as Map<String, dynamic>?;
+                              if (companyData == null) {
+                                return const SizedBox.shrink();
+                              }
+                              return CompanyCard(
+                                companyData,
+                                onOpenSite: () => _openCompanySite(
+                                  companyData['siteWeb']?.toString() ?? '',
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ],
+                      if (data?['telephone'] != null) ...[
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: () =>
+                              _contact(data!['telephone'].toString()),
+                          icon: const Icon(Icons.phone_outlined),
+                          label: const Text('Contacter'),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.star, color: yellow, size: 18),
+                          Text(' ${data?['noteMoyenne'] ?? 'Nouveau'}'),
+                          const SizedBox(width: 20),
+                          Text('${data?['nbAvis'] ?? 0} avis'),
+                        ],
+                      ),
                     ],
                   ),
-                ],
-              ),
-            );
-          },
+                );
+              },
+            ),
+          ),
         ),
         Expanded(
+          flex: 5,
           child: DefaultTabController(
             length: 3,
             child: Column(
@@ -170,7 +223,7 @@ class _AuthorProfilePageState extends State<AuthorProfilePage> {
 
   Widget _profileAvatar(String? photoUrl) => CircleAvatar(
     radius: 42,
-    backgroundColor: const Color(0xFFFFE3CB),
+    backgroundColor: paleYellow,
     backgroundImage: photoUrl == null
         ? null
         : NetworkImage(api.resolveMediaUrl(photoUrl)),
@@ -185,6 +238,23 @@ class _AuthorProfilePageState extends State<AuthorProfilePage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Impossible d’ouvrir le téléphone.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openCompanySite(String rawUrl) async {
+    final value = rawUrl.trim();
+    if (value.isEmpty) return;
+    final uri = Uri.tryParse(
+      value.startsWith('http://') || value.startsWith('https://')
+          ? value
+          : 'https://$value',
+    );
+    if (uri == null || !await launchUrl(uri)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible d’ouvrir le site web.')),
         );
       }
     }
@@ -242,10 +312,7 @@ class _PublicationsTabState extends State<_PublicationsTab> {
     },
   );
 
-  Widget _publicationGrid(
-    BuildContext context,
-    List<dynamic> data,
-  ) {
+  Widget _publicationGrid(BuildContext context, List<dynamic> data) {
     if (data.isEmpty) {
       return const Empty(
         icon: Icons.photo_library_outlined,
@@ -264,12 +331,12 @@ class _PublicationsTabState extends State<_PublicationsTab> {
         final item = data[index] as Map<String, dynamic>;
         final url = item['mediaUrl']?.toString();
         final image = url == null
-            ? const ColoredBox(color: Color(0xFFFFE9D6))
+            ? const ColoredBox(color: paleYellow)
             : Image.network(
                 api.resolveMediaUrl(url),
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) =>
-                    const ColoredBox(color: Color(0xFFFFE9D6)),
+                    const ColoredBox(color: paleYellow),
               );
         return Stack(
           fit: StackFit.expand,
@@ -281,7 +348,7 @@ class _PublicationsTabState extends State<_PublicationsTab> {
                 top: 2,
                 child: IconButton(
                   onPressed: () => _delete(context, item['id']),
-                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  icon: const Icon(Icons.delete_outline, color: red),
                 ),
               ),
           ],
@@ -381,7 +448,7 @@ class _ProductsTab extends StatelessWidget {
                           }
                         }
                       },
-                      icon: const Icon(Icons.delete_outline, color: Colors.red),
+                      icon: const Icon(Icons.delete_outline, color: red),
                     )
                   : Text(
                       product['prix'] == null
@@ -454,7 +521,7 @@ class _NeedsTab extends StatelessWidget {
                           }
                         }
                       },
-                      icon: const Icon(Icons.delete_outline, color: Colors.red),
+                      icon: const Icon(Icons.delete_outline, color: red),
                     )
                   : Text(need['statut']?.toString() ?? 'OUVERT'),
             ),

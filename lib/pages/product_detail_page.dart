@@ -1,10 +1,13 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:flutter/material.dart';
 import '../components/purchase_dialog.dart';
 import 'chat_room_page.dart';
 import '../services/api.dart';
 import '../theme/app_theme.dart';
 
-class ProductDetailPage extends StatelessWidget {
+class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({
     required this.data,
     required this.buyerId,
@@ -13,13 +16,38 @@ class ProductDetailPage extends StatelessWidget {
   final Map<String, dynamic> data;
   final String buyerId;
 
+  @override
+  State<ProductDetailPage> createState() => _ProductDetailPageState();
+}
+
+class _ProductDetailPageState extends State<ProductDetailPage> {
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.data['id']?.toString();
+    if (id != null) unawaited(_countView(id));
+  }
+
+  Future<void> _countView(String id) async {
+    try {
+      await api.post('/api/produits/$id/vue', {});
+    } catch (error, stackTrace) {
+      developer.log(
+        'Could not record product view',
+        name: 'kwatajob.analytics',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
   String? get sellerPhotoUrl {
     final candidates = [
-      data['vendeurPhotoUrl'],
-      data['photoUrl'],
-      data['profilPhotoUrl'],
-      data['logoUrl'],
-      data['vendeurLogoUrl'],
+      widget.data['vendeurPhotoUrl'],
+      widget.data['photoUrl'],
+      widget.data['profilPhotoUrl'],
+      widget.data['logoUrl'],
+      widget.data['vendeurLogoUrl'],
     ];
 
     for (final candidate in candidates) {
@@ -33,8 +61,10 @@ class ProductDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final data = widget.data;
+    final buyerId = widget.buyerId;
     final photos = (data['photos'] as List?) ?? [];
-    final seller = data['vendeurNom']?.toString() ?? 'Vendeur KwataJob';
+    final seller = data['vendeurNom']?.toString() ?? 'Vendeur WARAP';
     return Scaffold(
       appBar: AppBar(title: const Text('Détail du produit')),
       body: ListView(
@@ -74,7 +104,7 @@ class ProductDetailPage extends StatelessWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: CircleAvatar(
-              backgroundColor: const Color(0xFFFFE3CB),
+              backgroundColor: paleYellow,
               backgroundImage: sellerPhotoUrl == null
                   ? null
                   : NetworkImage(api.resolveMediaUrl(sellerPhotoUrl!)),
@@ -117,13 +147,13 @@ class ProductDetailPage extends StatelessWidget {
                     context: context,
                     builder: (_) => PurchaseDialog(
                       buyerId: buyerId,
-                      sellerId: data['vendeurId'].toString(),
+                      productId: data['id'].toString(),
                       productTitle: data['titre']?.toString() ?? 'Produit',
                       amount: (data['prix'] as num).toDouble(),
                     ),
                   ),
             style: FilledButton.styleFrom(backgroundColor: green),
-            child: const Text('Acheter ce produit'),
+            child: const Text('Acheter'),
           ),
         ],
       ),
@@ -136,7 +166,7 @@ class ProductMediaPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     height: 240,
-    color: const Color(0xFFFFE9D6),
+    color: paleYellow,
     child: const Icon(Icons.image_outlined, size: 58, color: orange),
   );
 }

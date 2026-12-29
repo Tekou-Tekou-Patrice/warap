@@ -51,7 +51,7 @@ class _NeedDetailPageState extends State<NeedDetailPage> {
         ),
         const Divider(height: 30),
         const Text(
-          'Envoyer une candidature',
+          'Proposer mes services pour cette mission',
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
@@ -88,7 +88,7 @@ class _NeedDetailPageState extends State<NeedDetailPage> {
       children: [
         CircleAvatar(
           radius: 22,
-          backgroundColor: const Color(0xFFFFE3CB),
+          backgroundColor: paleYellow,
           backgroundImage: hasPhoto
               ? NetworkImage(api.resolveMediaUrl(photo))
               : null,

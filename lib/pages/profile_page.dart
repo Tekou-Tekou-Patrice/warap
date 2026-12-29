@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../components/common.dart';
+import '../components/professional_sections.dart';
 import '../components/register_dialog.dart';
+import '../components/wallet_password_dialog.dart';
 import '../services/api.dart';
 import '../theme/app_theme.dart';
 import 'author_profile_page.dart';
@@ -32,19 +36,35 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   late Future<dynamic> profile;
   late Future<dynamic> publications;
+  late Future<dynamic> account;
+  late Future<dynamic> ambassadorInvitations;
+  Future<dynamic>? company;
 
   @override
   void initState() {
     super.initState();
     profile = loadProfile();
-    publications = api.get('/api/publications/auteur/${widget.userId}');
+    account = widget.userId == null ? Future.value(null) : loadAccount();
+    ambassadorInvitations = widget.userId == null
+        ? Future.value(null)
+        : loadAmbassadorInvitations();
+    publications = api.get(
+      '/api/publications/auteur/${widget.userId}',
+      cache: true,
+    );
   }
 
-  Future<dynamic> loadProfile() => api.getProfile(widget.userId!);
+  Future<dynamic> loadProfile() => api.getProfile(widget.userId!, cache: true);
+
+  Future<dynamic> loadAccount() =>
+      api.get('/api/users/${widget.userId}/code-promo');
+
+  Future<dynamic> loadAmbassadorInvitations() =>
+      api.get('/api/ambassadeurs/utilisateur/${widget.userId}');
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
     children: [
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -52,7 +72,7 @@ class _ProfilePageState extends State<ProfilePage> {
           const Expanded(
             child: Header(
               'Mon profil',
-              subtitle: 'Votre identité et vos compétences sur KwataJob.',
+              subtitle: 'Votre identité et vos compétences sur WARAP.',
             ),
           ),
           const SizedBox(width: 48),
@@ -69,12 +89,12 @@ class _ProfilePageState extends State<ProfilePage> {
                 const Icon(Icons.person_add_alt_1, size: 44, color: orange),
                 const SizedBox(height: 14),
                 const Text(
-                  'Rejoignez KwataJob',
+                  'Rejoignez WARAP',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Créez votre compte avec votre numéro de téléphone pour publier, candidater et utiliser votre wallet.',
+                  'Créez votre compte avec votre numéro de téléphone pour publier, envoyer une candidature et utiliser votre portefeuille.',
                 ),
                 const SizedBox(height: 18),
                 SizedBox(
@@ -125,7 +145,7 @@ class _ProfilePageState extends State<ProfilePage> {
             return Column(
               children: [
                 ProfileAvatar(
-                  name: data['nom']?.toString() ?? 'Membre KwataJob',
+                  name: data['nom']?.toString() ?? 'Membre WARAP',
                   photoUrl: data['photoUrl']?.toString(),
                   onEdit: () async {
                     await Navigator.of(context).push(
@@ -136,6 +156,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     if (mounted) {
                       setState(() {
                         profile = loadProfile();
+                        company = null;
                         publications = api.get(
                           '/api/publications/auteur/${widget.userId}',
                         );
@@ -151,17 +172,33 @@ class _ProfilePageState extends State<ProfilePage> {
                       textAlign: TextAlign.center,
                     ),
                   ),
+                const SizedBox(height: 12),
+                StatusBadges(data),
+                if (data['type'] != 'ENTREPRISE') ...[_ambassadorInvitations()],
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: ProfileStory(data),
+                  ),
+                ),
+                if (data['type'] == 'ENTREPRISE') ...[
+                  const SizedBox(height: 8),
+                  _companySection(),
+                ],
                 const SizedBox(height: 14),
                 _myPublications(),
               ],
             );
           },
         ),
+        _promoCodeSection(),
         const SizedBox(height: 20),
         ProfileAction(
           Icons.badge_outlined,
           'Compléter mon profil',
-          'Nom, bio, ville et compétences',
+          'Présentation, ville et compétences',
           () async {
             dynamic currentProfile;
             try {
@@ -183,6 +220,7 @@ class _ProfilePageState extends State<ProfilePage> {
             if (mounted) {
               setState(() {
                 profile = loadProfile();
+                company = null;
                 publications = api.get(
                   '/api/publications/auteur/${widget.userId}',
                 );
@@ -192,8 +230,8 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
         ProfileAction(
           Icons.account_balance_wallet_outlined,
-          'Mon wallet',
-          'Solde, dépôts, retraits et transactions',
+          'Mon portefeuille',
+          'Solde, dépôts, retraits et opérations',
           () => Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => WalletPage(userId: widget.userId),
@@ -217,6 +255,220 @@ class _ProfilePageState extends State<ProfilePage> {
       ],
     ],
   );
+
+  Widget _promoCodeSection() => FutureBuilder<dynamic>(
+    future: account,
+    builder: (_, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const SizedBox.shrink();
+      }
+      if (snapshot.hasError || snapshot.data is! Map<String, dynamic>) {
+        return Card(
+          child: ListTile(
+            leading: const Icon(Icons.card_giftcard_outlined),
+            title: const Text('Code promo indisponible'),
+            trailing: IconButton(
+              onPressed: () => setState(() => account = loadAccount()),
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Réessayer',
+            ),
+          ),
+        );
+      }
+      final data = snapshot.data as Map<String, dynamic>;
+      final code = data['codePromo']?.toString() ?? '';
+      if (code.isEmpty) return const SizedBox.shrink();
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.card_giftcard_outlined),
+          title: const Text('Mon code promo unique'),
+          subtitle: SelectableText(
+            code,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          trailing: IconButton(
+            icon: const Icon(Icons.copy),
+            tooltip: 'Copier le code',
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: code));
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Code promo copié.')),
+                );
+              }
+            },
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _ambassadorInvitations() => FutureBuilder<dynamic>(
+    future: ambassadorInvitations,
+    builder: (_, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting ||
+          snapshot.data is! List) {
+        if (!snapshot.hasError) return const SizedBox.shrink();
+        return Card(
+          child: ListTile(
+            title: const Text('Invitations d’ambassadeur indisponibles'),
+            trailing: IconButton(
+              onPressed: () => setState(
+                () => ambassadorInvitations = loadAmbassadorInvitations(),
+              ),
+              icon: const Icon(Icons.refresh),
+            ),
+          ),
+        );
+      }
+      final invitations = (snapshot.data as List)
+          .whereType<Map<String, dynamic>>()
+          .where((invitation) => invitation['statut'] == 'EN_ATTENTE')
+          .toList();
+      if (invitations.isEmpty) return const SizedBox.shrink();
+      return Column(
+        children: invitations.map(_ambassadorInvitationCard).toList(),
+      );
+    },
+  );
+
+  Widget _ambassadorInvitationCard(Map<String, dynamic> invitation) {
+    final pending = invitation['statut'] == 'EN_ATTENTE';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              pending
+                  ? 'Invitation de ${invitation['entreprise'] ?? 'une entreprise'}'
+                  : 'Ambassadeur de ${invitation['entreprise'] ?? 'une entreprise'}',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text('Votre commission : ${invitation['commissionPercent']} %'),
+            Text(
+              'Réduction proposée au client : ${invitation['discountPercent']} %',
+            ),
+            if (pending) ...[
+              const SizedBox(height: 10),
+              const Text(
+                'Pour valider cette demande, appuyez sur « Accepter » puis confirmez votre mot de passe.',
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _respondToAmbassadorInvitation(
+                        invitation,
+                        accept: false,
+                      ),
+                      child: const Text('Refuser'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => _respondToAmbassadorInvitation(
+                        invitation,
+                        accept: true,
+                      ),
+                      child: const Text('Accepter'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _respondToAmbassadorInvitation(
+    Map<String, dynamic> invitation, {
+    required bool accept,
+  }) async {
+    final invitationId = invitation['id']?.toString();
+    if (invitationId == null || widget.userId == null) return;
+    final password = await requestWalletPassword(
+      context,
+      title: accept ? 'Accepter l’invitation' : 'Refuser l’invitation',
+      message: 'Confirmez votre identité pour répondre à cette entreprise.',
+    );
+    if (password == null || !mounted) return;
+    try {
+      await api.put('/api/ambassadeurs/$invitationId/reponse', {
+        'userId': widget.userId,
+        'accepter': accept,
+      }, walletPassword: password);
+      if (!mounted) return;
+      setState(() => ambassadorInvitations = loadAmbassadorInvitations());
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            accept ? 'Invitation acceptée.' : 'Invitation refusée.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _companySection() {
+    company ??= api.get('/api/entreprises/utilisateur/${widget.userId}');
+    return FutureBuilder<dynamic>(
+      future: company,
+      builder: (_, snapshot) {
+        if (snapshot.hasError) {
+          return TextButton.icon(
+            onPressed: () => setState(
+              () => company = api.get(
+                '/api/entreprises/utilisateur/${widget.userId}',
+              ),
+            ),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Réessayer de charger la page entreprise'),
+          );
+        }
+        if (snapshot.data is! Map<String, dynamic>) {
+          return const SizedBox.shrink();
+        }
+        final companyData = snapshot.data as Map<String, dynamic>;
+        return CompanyCard(
+          companyData,
+          onOpenSite: () =>
+              _openCompanySite(companyData['siteWeb']?.toString() ?? ''),
+        );
+      },
+    );
+  }
+
+  Future<void> _openCompanySite(String rawUrl) async {
+    final value = rawUrl.trim();
+    if (value.isEmpty) return;
+    final uri = Uri.tryParse(
+      value.startsWith('http://') || value.startsWith('https://')
+          ? value
+          : 'https://$value',
+    );
+    if (uri == null || !await launchUrl(uri)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible d’ouvrir le site web.')),
+        );
+      }
+    }
+  }
 
   Widget _myPublications() => FutureBuilder<dynamic>(
     future: publications,
@@ -256,7 +508,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     borderRadius: BorderRadius.circular(12),
                     child: url == null
                         ? const ColoredBox(
-                            color: Color(0xFFFFE9D6),
+                            color: paleYellow,
                             child: SizedBox(
                               width: 110,
                               child: Icon(Icons.image_outlined, color: orange),
@@ -268,7 +520,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => const SizedBox(
                               width: 110,
-                              child: ColoredBox(color: Color(0xFFFFE9D6)),
+                              child: ColoredBox(color: paleYellow),
                             ),
                           ),
                   );
@@ -298,7 +550,7 @@ class ProfileAvatar extends StatelessWidget {
     children: [
       CircleAvatar(
         radius: 46,
-        backgroundColor: const Color(0xFFFFE3CB),
+        backgroundColor: paleYellow,
         backgroundImage:
             photoUrl == null || photoUrl!.isEmpty || photoUrl == 'null'
             ? null

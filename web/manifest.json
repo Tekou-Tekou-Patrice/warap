@@ -1,11 +1,11 @@
 {
-    "name": "kwatajob",
-    "short_name": "kwatajob",
+    "name": "WARAP",
+    "short_name": "WARAP",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",
     "theme_color": "#138A55",
-    "description": "A new Flutter project.",
+    "description": "WARAP, la plateforme des talents et services locaux.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

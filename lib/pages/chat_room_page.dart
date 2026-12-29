@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../services/analytics.dart';
 import '../services/api.dart';
 import '../theme/app_theme.dart';
 
@@ -43,7 +44,8 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
   Future<void> _connectSocket() async {
     try {
       final uri = api.webSocketUri(
-        '/ws/chat?productId=${Uri.encodeQueryComponent(widget.productId)}',
+        '/ws/chat?productId=${Uri.encodeQueryComponent(widget.productId)}'
+        '&userId=${Uri.encodeQueryComponent(widget.userId)}',
       );
       final socket = WebSocketChannel.connect(uri);
       await socket.ready;
@@ -293,12 +295,14 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
             'content': content,
           }),
         );
+        analytics.track(widget.userId, 'message_sent');
         message.clear();
       } else {
         await api.post(
           '/api/conversations?expediteurId=${widget.userId}&destinataireId=${widget.otherUserId}',
           {'contenu': content, 'produitId': widget.productId},
         );
+        analytics.track(widget.userId, 'message_sent');
         if (mounted) {
           final loaded = _load();
           setState(() {
@@ -371,7 +375,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
 
     setState(() => sending = true);
     try {
-      final url = await api.uploadMedia(picked, 'PHOTO');
+      final url = (await api.uploadMedia(picked, 'PHOTO')).url;
       await _sendContent('[[image]]$url');
     } catch (error) {
       _showError('Impossible d’envoyer l’image : $error');

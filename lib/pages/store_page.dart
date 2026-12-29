@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 
 import '../components/common.dart';
-import '../components/purchase_dialog.dart';
+import '../components/creation_sheets.dart';
 import '../services/api.dart';
 import '../theme/app_theme.dart';
 import 'product_detail_page.dart';
@@ -22,7 +22,7 @@ class _StorePageState extends State<StorePage> {
   @override
   void initState() {
     super.initState();
-    products = api.get('/api/produits');
+    products = api.get('/api/produits', cache: true);
     refreshTimer = Timer.periodic(
       const Duration(seconds: 15),
       (_) => refresh(),
@@ -32,7 +32,7 @@ class _StorePageState extends State<StorePage> {
   Future<void> refresh() async {
     if (!mounted) return;
     try {
-      final result = await api.get('/api/produits');
+      final result = await api.get('/api/produits', cache: true);
       if (mounted) setState(() => products = Future<dynamic>.value(result));
     } catch (_) {
       // Keep the current products visible when the server is temporarily unavailable.
@@ -53,17 +53,23 @@ class _StorePageState extends State<StorePage> {
         'La boutique',
         subtitle: 'Achetez et proposez des produits près de chez vous.',
       ),
+      const PaymentSafetyNotice(margin: EdgeInsets.fromLTRB(20, 0, 20, 12)),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: TextField(
           decoration: InputDecoration(
             hintText: 'Rechercher dans la boutique',
             prefixIcon: const Icon(Icons.search),
-            suffixIcon: IconButton(
-              onPressed: () =>
-                  setState(() => query = search.text.trim().toLowerCase()),
-              icon: const Icon(Icons.tune),
-            ),
+            suffixIcon: search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Effacer la recherche',
+                    onPressed: () {
+                      search.clear();
+                      setState(() => query = '');
+                    },
+                    icon: const Icon(Icons.clear),
+                  ),
           ),
           controller: search,
           textInputAction: TextInputAction.search,
@@ -71,6 +77,17 @@ class _StorePageState extends State<StorePage> {
               setState(() => query = value.trim().toLowerCase()),
           onSubmitted: (value) =>
               setState(() => query = value.trim().toLowerCase()),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+        child: SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _openProductPublisher,
+            icon: const Icon(Icons.add),
+            label: const Text('Publier un produit'),
+          ),
         ),
       ),
       const SizedBox(height: 14),
@@ -83,7 +100,8 @@ class _StorePageState extends State<StorePage> {
             if (snapshot.hasError)
               return const Empty(
                 icon: Icons.store_outlined,
-                text: 'La boutique sera disponible dès que le serveur répond.',
+                text:
+                    'Aucun produit enregistré hors ligne. Vérifiez votre connexion ou réessayez plus tard.',
               );
             final data = (snapshot.data as List?) ?? [];
             if (data.isEmpty)
@@ -95,10 +113,18 @@ class _StorePageState extends State<StorePage> {
               if (query.isEmpty) return true;
               final product = item as Map<String, dynamic>;
               final text =
-                  '${product['titre']} ${product['categorie']} ${product['ville']}'
+                  '${product['titre']} ${product['description']} '
+                          '${product['categorie']} ${product['ville']} '
+                          '${product['vendeurNom']}'
                       .toLowerCase();
               return text.contains(query);
             }).toList();
+            if (filtered.isEmpty) {
+              return Empty(
+                icon: Icons.search_off,
+                text: 'Aucun produit trouvé pour « ${search.text.trim()} ».',
+              );
+            }
             return GridView.builder(
               padding: const EdgeInsets.all(20),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -118,6 +144,14 @@ class _StorePageState extends State<StorePage> {
       ),
     ],
   );
+
+  Future<void> _openProductPublisher() async {
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => PublishProductSheet(userId: widget.userId),
+    );
+  }
 }
 
 class ProductCard extends StatelessWidget {
@@ -176,7 +210,7 @@ class ProductCard extends StatelessWidget {
                     style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                   ),
                   Text(
-                    data['vendeurNom']?.toString() ?? 'Vendeur KwataJob',
+                    data['vendeurNom']?.toString() ?? 'Vendeur WARAP',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600),
@@ -185,21 +219,15 @@ class ProductCard extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
-                      onPressed:
-                          data['vendeurId'] == null || data['prix'] == null
-                          ? null
-                          : () => showDialog(
-                              context: context,
-                              builder: (_) => PurchaseDialog(
-                                buyerId: buyerId,
-                                sellerId: data['vendeurId'].toString(),
-                                productTitle:
-                                    data['titre']?.toString() ?? 'Produit',
-                                amount: (data['prix'] as num).toDouble(),
-                              ),
-                            ),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              ProductDetailPage(data: data, buyerId: buyerId),
+                        ),
+                      ),
                       style: FilledButton.styleFrom(backgroundColor: green),
-                      child: const Text('Acheter'),
+                      child: const Text('Voir le détail'),
                     ),
                   ),
                 ],

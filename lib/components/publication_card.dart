@@ -8,29 +8,53 @@ import '../theme/app_theme.dart';
 import '../app.dart';
 
 class PublicationCard extends StatefulWidget {
-  const PublicationCard(this.data, {this.currentUserId, super.key});
+  const PublicationCard(
+    this.data, {
+    this.currentUserId,
+    this.isActive = true,
+    super.key,
+  });
   final Map<String, dynamic> data;
   final String? currentUserId;
+  final bool isActive;
 
   @override
   State<PublicationCard> createState() => _PublicationCardState();
 }
 
 class _PublicationCardState extends State<PublicationCard> {
+  static final Set<String> _countedViews = {};
   bool liked = false;
   late int likes;
+  late int views;
 
   @override
   void initState() {
     super.initState();
     likes = (widget.data['likesCount'] as num?)?.toInt() ?? 0;
+    views = (widget.data['vuesCount'] as num?)?.toInt() ?? 0;
+    if (widget.isActive) _registerView();
+  }
+
+  @override
+  void didUpdateWidget(covariant PublicationCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) _registerView();
+  }
+
+  void _registerView() {
+    final id = widget.data['id']?.toString();
+    if (id != null && _countedViews.add(id)) {
+      views += 1;
+      _countView(id);
+    }
   }
 
   String? get authorId => widget.data['auteurId']?.toString();
   String get authorName =>
       widget.data['auteurNom']?.toString() ??
       widget.data['auteurTelephone']?.toString() ??
-      'Talent KwataJob';
+      'Talent WARAP';
 
   String? get authorPhotoUrl {
     final candidates = [
@@ -59,7 +83,10 @@ class _PublicationCardState extends State<PublicationCard> {
       children: [
         if (media != null && media.isNotEmpty)
           isVideo
-              ? VideoMedia(url: api.resolveMediaUrl(media))
+              ? VideoMedia(
+                  url: api.resolveMediaUrl(media),
+                  isActive: widget.isActive,
+                )
               : Image.network(
                   api.resolveMediaUrl(media),
                   fit: BoxFit.cover,
@@ -68,30 +95,51 @@ class _PublicationCardState extends State<PublicationCard> {
                 ),
         if (media == null || media.isEmpty)
           const ColoredBox(color: Colors.black87),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.transparent, Color(0xCC000000)],
+        const IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.transparent, Color(0xCC000000)],
+              ),
             ),
           ),
         ),
         Positioned(
           top: 42,
-          left: 16,
+          left: 56,
           child: SafeArea(
             child: Row(
               children: [
                 const Icon(Icons.play_circle_fill, color: orange),
                 const SizedBox(width: 8),
                 const Text(
-                  'KwataJob',
+                  'WARAP',
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                     fontSize: 18,
                   ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          top: 40,
+          right: 12,
+          child: SafeArea(
+            child: PopupMenuButton<String>(
+              tooltip: 'Options de la publication',
+              icon: const Icon(Icons.more_vert, color: Colors.white),
+              onSelected: (value) {
+                if (value == 'report') _report();
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'report',
+                  child: Text('Signaler la publication'),
                 ),
               ],
             ),
@@ -105,7 +153,7 @@ class _PublicationCardState extends State<PublicationCard> {
               _Action(
                 icon: liked ? Icons.favorite : Icons.favorite_border,
                 label: '$likes',
-                color: liked ? Colors.red : Colors.white,
+                color: liked ? red : Colors.white,
                 onTap: _like,
               ),
               _Action(
@@ -125,7 +173,7 @@ class _PublicationCardState extends State<PublicationCard> {
               ),
               _Action(
                 icon: Icons.share_outlined,
-                label: 'Partager',
+                label: '${widget.data['partagesCount'] ?? 0}',
                 onTap: _share,
               ),
             ],
@@ -149,7 +197,7 @@ class _PublicationCardState extends State<PublicationCard> {
                       ),
                     CircleAvatar(
                       radius: 20,
-                      backgroundColor: const Color(0xFFFFE3CB),
+                      backgroundColor: paleYellow,
                       backgroundImage: authorPhotoUrl == null
                           ? null
                           : NetworkImage(api.resolveMediaUrl(authorPhotoUrl!)),
@@ -158,18 +206,62 @@ class _PublicationCardState extends State<PublicationCard> {
                           : null,
                     ),
                     const SizedBox(width: 10),
-                    Text(
-                      authorName,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            authorName,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          if ((widget.data['auteurTitre']?.toString() ?? '')
+                              .isNotEmpty)
+                            Text(
+                              widget.data['auteurTitre'].toString(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                        ],
                       ),
                     ),
+                    if (widget.data['auteurDisponible'] == true) ...[
+                      const SizedBox(width: 8),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: green,
+                          borderRadius: BorderRadius.all(Radius.circular(12)),
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            'Disponible',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
+              Text(
+                '$views vues'
+                '${(widget.data['auteurVille']?.toString() ?? '').isEmpty ? '' : ' · ${widget.data['auteurVille']}'}',
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+              const SizedBox(height: 6),
               Text(
                 widget.data['description']?.toString() ?? '',
                 maxLines: 3,
@@ -181,6 +273,12 @@ class _PublicationCardState extends State<PublicationCard> {
         ),
       ],
     );
+  }
+
+  Future<void> _countView(String id) async {
+    try {
+      await api.post('/api/publications/$id/vue', {});
+    } catch (_) {}
   }
 
   Future<void> _like() async {
@@ -233,11 +331,64 @@ class _PublicationCardState extends State<PublicationCard> {
     final description = widget.data['description']?.toString() ?? '';
     final media = widget.data['mediaUrl']?.toString();
     final text = [
-      '$authorName partage une réalisation sur KwataJob',
+      '$authorName partage une réalisation sur WARAP',
       if (description.isNotEmpty) description,
       if (media != null && media.isNotEmpty) api.resolveMediaUrl(media),
     ].join('\n');
     await Share.share(text);
+    final id = widget.data['id'];
+    if (id == null) return;
+    try {
+      await api.post('/api/publications/$id/partage', {});
+    } catch (_) {}
+  }
+
+  Future<void> _report() async {
+    final userId = widget.currentUserId;
+    final publicationId = widget.data['id']?.toString();
+    if (userId == null || publicationId == null) {
+      _message('Connectez-vous pour signaler cette publication.');
+      return;
+    }
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(
+              title: Text(
+                'Pourquoi signalez-vous cette publication ?',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            for (final option in [
+              'Contenu inapproprié',
+              'Arnaque ou fraude',
+              'Harcèlement',
+              'Autre motif',
+            ])
+              ListTile(
+                title: Text(option),
+                onTap: () => Navigator.pop(context, option),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await api.post('/api/signalements?auteurId=$userId', {
+        'typeCible': 'PUBLICATION',
+        'cibleId': publicationId,
+        'motif': reason,
+      });
+      if (mounted) {
+        _message('Votre signalement a été transmis à la modération.');
+      }
+    } catch (error) {
+      if (mounted) _message(error.toString());
+    }
   }
 
   void _comments() {
@@ -258,8 +409,9 @@ class _PublicationCardState extends State<PublicationCard> {
 }
 
 class VideoMedia extends StatefulWidget {
-  const VideoMedia({required this.url, super.key});
+  const VideoMedia({required this.url, this.isActive = true, super.key});
   final String url;
+  final bool isActive;
   @override
   State<VideoMedia> createState() => _VideoMediaState();
 }
@@ -267,15 +419,70 @@ class VideoMedia extends StatefulWidget {
 class _VideoMediaState extends State<VideoMedia> with RouteAware {
   late final VideoPlayerController controller =
       VideoPlayerController.networkUrl(Uri.parse(widget.url));
+  Object? playbackError;
+  bool isPlaying = false;
+  bool userPaused = false;
+  bool wasPlayingBeforeRoute = false;
 
   @override
   void initState() {
     super.initState();
-    controller.initialize().then((_) {
+    controller.addListener(_handleControllerChanged);
+    _initialize();
+  }
+
+  @override
+  void didUpdateWidget(covariant VideoMedia oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) _syncPlayback();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await controller.initialize();
+      await controller.setLooping(true);
+      await _syncPlayback();
       if (mounted) setState(() {});
-      controller.setLooping(true);
-      controller.play();
-    });
+    } catch (error) {
+      if (mounted) setState(() => playbackError = error);
+    }
+  }
+
+  Future<void> _syncPlayback() async {
+    if (!controller.value.isInitialized) return;
+    try {
+      if (widget.isActive && !userPaused) {
+        await controller.play();
+      } else {
+        await controller.pause();
+      }
+      if (mounted && playbackError != null) {
+        setState(() => playbackError = null);
+      }
+    } catch (error) {
+      if (mounted) setState(() => playbackError = error);
+    }
+  }
+
+  void _handleControllerChanged() {
+    final currentPlaying = controller.value.isPlaying;
+    if (mounted && currentPlaying != isPlaying) {
+      setState(() => isPlaying = currentPlaying);
+    }
+  }
+
+  Future<void> _togglePlayback() async {
+    if (!controller.value.isInitialized) return;
+    userPaused = controller.value.isPlaying;
+    try {
+      if (userPaused) {
+        await controller.pause();
+      } else {
+        await controller.play();
+      }
+    } catch (error) {
+      if (mounted) setState(() => playbackError = error);
+    }
   }
 
   @override
@@ -287,62 +494,78 @@ class _VideoMediaState extends State<VideoMedia> with RouteAware {
 
   @override
   void didPushNext() {
-    controller.pause();
+    wasPlayingBeforeRoute = controller.value.isPlaying;
+    _pause();
   }
 
   @override
   void didPopNext() {
-    if (mounted && controller.value.isInitialized) controller.play();
+    if (mounted && wasPlayingBeforeRoute) {
+      userPaused = false;
+      _syncPlayback();
+    }
+  }
+
+  void _pause() {
+    if (controller.value.isInitialized) controller.pause();
   }
 
   @override
   void dispose() {
     kwataRouteObserver.unsubscribe(this);
+    controller.removeListener(_handleControllerChanged);
     controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => controller.value.isInitialized
-      ? GestureDetector(
-          onTap: () => setState(
-            () => controller.value.isPlaying
-                ? controller.pause()
-                : controller.play(),
+  Widget build(BuildContext context) => playbackError != null
+      ? const Center(
+          child: Icon(
+            Icons.play_disabled_outlined,
+            color: Colors.white70,
+            size: 48,
           ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              FittedBox(
-                fit: BoxFit.cover,
-                child: SizedBox(
-                  width: controller.value.size.width,
-                  height: controller.value.size.height,
-                  child: VideoPlayer(controller),
-                ),
+        )
+      : controller.value.isInitialized
+      ? Stack(
+          alignment: Alignment.center,
+          children: [
+            FittedBox(
+              fit: BoxFit.cover,
+              child: SizedBox(
+                width: controller.value.size.width,
+                height: controller.value.size.height,
+                child: VideoPlayer(controller),
               ),
-              IgnorePointer(
-                child: AnimatedOpacity(
-                  opacity: controller.value.isPlaying ? 0 : 1,
-                  duration: const Duration(milliseconds: 180),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(40),
-                    ),
-                    child: const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Icon(
-                        Icons.play_arrow,
-                        color: Colors.white,
-                        size: 42,
-                      ),
+            ),
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _togglePlayback,
+              ),
+            ),
+            IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: controller.value.isPlaying ? 0 : 1,
+                duration: const Duration(milliseconds: 180),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(40),
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(
+                      Icons.play_arrow,
+                      color: Colors.white,
+                      size: 42,
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         )
       : const Center(child: CircularProgressIndicator(color: Colors.white));
 }
@@ -438,9 +661,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            subtitle: Text(
-                              item['contenu']?.toString() ?? '',
-                            ),
+                            subtitle: Text(item['contenu']?.toString() ?? ''),
                           ),
                         )
                         .toList(),

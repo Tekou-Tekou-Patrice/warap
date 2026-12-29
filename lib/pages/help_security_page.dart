@@ -12,46 +12,89 @@ class HelpSecurityPage extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       children: const [
         _HelpSection(
-          icon: Icons.explore_outlined,
-          title: 'Comment utiliser KwataJob ?',
+          icon: Icons.person_outline,
+          title: 'Créer votre compte et votre profil',
           text:
-              'Accueil affiche les réalisations photo et vidéo. Faites glisser '
-              'verticalement pour découvrir les publications.',
+              'Inscrivez-vous avec votre numéro de téléphone et un mot de passe '
+              'personnel. Complétez votre profil avec votre nom, votre métier, '
+              'vos compétences, votre ville et une photo afin que les clients '
+              'puissent mieux vous trouver.',
         ),
         _HelpSection(
-          icon: Icons.add_circle_outline,
-          title: 'Publier',
+          icon: Icons.search,
+          title: 'Trouver un professionnel',
           text:
-              'Utilisez le bouton + au centre de la barre de navigation pour '
-              'publier une réalisation avec une photo ou une vidéo.',
+              'Ouvrez la recherche depuis le menu pour chercher un profil ou '
+              'une entreprise par nom, métier, compétences ou ville. Consultez '
+              'le profil et ses réalisations avant de prendre contact.',
+        ),
+        _HelpSection(
+          icon: Icons.home_outlined,
+          title: 'Accueil et réalisations',
+          text:
+              'Parcourez les réalisations photo et vidéo dans l’accueil. Appuyez '
+              'sur le bouton + pour publier une photo ou une vidéo ; une vidéo '
+              'de plus d’une minute est coupée à ses 60 premières secondes.',
         ),
         _HelpSection(
           icon: Icons.work_outline,
-          title: 'Besoins et candidatures',
+          title: 'Besoins, missions et candidatures',
           text:
-              'Consultez les besoins disponibles, ouvrez un besoin et envoyez '
-              'votre candidature avec votre message et votre devis.',
+              'Parcourez les missions, filtrez par métier ou lieu, ouvrez un '
+              'besoin et envoyez votre candidature avec un message et un devis. '
+              'Si vous publiez un besoin, consultez les réponses reçues, '
+              'comparez les profils et sélectionnez le candidat. Vous pouvez '
+              'choisir de lui envoyer de l’argent sur son wallet depuis sa '
+              'candidature.',
+        ),
+        _HelpSection(
+          icon: Icons.chat_outlined,
+          title: 'Messages et échanges',
+          text:
+              'Utilisez les discussions liées aux produits pour convenir des '
+              'détails de livraison ou de retrait. Vérifiez toujours l’identité '
+              'de votre interlocuteur et les informations de la transaction.',
         ),
         _HelpSection(
           icon: Icons.storefront_outlined,
-          title: 'Produits et achats',
+          title: 'Boutique et achat de produits',
           text:
-              'La boutique permet de publier des produits et d’acheter avec '
-              'le solde disponible dans votre wallet.',
-        ),
-        _HelpSection(
-          icon: Icons.lock_outline,
-          title: 'Sécurité',
-          text:
-              'Ne partagez jamais votre mot de passe. Vérifiez les informations '
-              'avant un paiement et contactez uniquement les personnes de confiance.',
+              'Ouvrez un produit pour voir sa description, son prix et son '
+              'vendeur. Avant le paiement, confirmez dans l’application que '
+              'vous avez reçu le produit, puis saisissez le mot de passe de '
+              'votre compte. Vous pouvez aussi publier vos propres produits.',
         ),
         _HelpSection(
           icon: Icons.account_balance_wallet_outlined,
-          title: 'Wallet',
+          title: 'Portefeuille, dépôts et transferts',
           text:
-              'Le dépôt affiché dans cette version est une simulation. Vérifiez '
-              'toujours le montant et le destinataire avant toute opération.',
+              'Le solde est masqué par défaut. Appuyez sur l’œil et saisissez '
+              'votre mot de passe pour le consulter. Depuis le portefeuille, '
+              'vous pouvez déposer, demander un retrait ou envoyer de l’argent '
+              'à un utilisateur en recherchant son profil ou son numéro de '
+              'téléphone enregistré. Le mot de passe du compte est demandé '
+              'pour confirmer les opérations sensibles. Les opérations et leur '
+              'état figurent dans l’historique.',
+        ),
+        _HelpSection(
+          icon: Icons.card_membership_outlined,
+          title: 'Abonnements',
+          text:
+              'Consultez les formules disponibles dans la page Abonnement. '
+              'Votre mot de passe est demandé avant la confirmation du paiement.',
+        ),
+        _HelpSection(
+          icon: Icons.verified_user_outlined,
+          title: 'Paiements dans l’application : sécurité et suivi',
+          text:
+              'Privilégiez les paiements effectués dans WARAP via le '
+              'portefeuille plutôt que les paiements en dehors de l’application. '
+              'Vous gardez ainsi une trace dans l’historique et pouvez mieux '
+              'suivre vos dépenses. Avant de confirmer, vérifiez le nom ou le '
+              'numéro du destinataire ainsi que le montant. Ne partagez jamais '
+              'votre mot de passe et ne le saisissez que dans l’application. '
+              'Un paiement hors application n’apparaît pas dans votre historique '
+              'WARAP.',
         ),
       ],
     ),
@@ -76,7 +119,7 @@ class _HelpSection extends StatelessWidget {
     child: ListTile(
       contentPadding: const EdgeInsets.all(14),
       leading: CircleAvatar(
-        backgroundColor: const Color(0xFFFFE9D6),
+        backgroundColor: paleYellow,
         child: Icon(icon, color: orange),
       ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),

@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Kwatajob</string>
+	<string>WARAP</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>kwatajob</string>
+	<string>WARAP</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -25,11 +25,11 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>KwataJob utilise vos photos et vidéos pour publier vos réalisations.</string>
+	<string>WARAP utilise vos photos et vidéos pour publier vos réalisations.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>KwataJob utilise la caméra pour capturer une réalisation.</string>
+	<string>WARAP utilise la caméra pour capturer une réalisation.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>KwataJob utilise le microphone pour enregistrer les vidéos de vos réalisations.</string>
+	<string>WARAP utilise le microphone pour enregistrer les vidéos de vos réalisations.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

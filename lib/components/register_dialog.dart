@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'phone_country_field.dart';
 import '../services/api.dart';
 
 class RegisterDialog extends StatefulWidget {
@@ -14,6 +15,7 @@ class _RegisterDialogState extends State<RegisterDialog> {
   final password = TextEditingController();
   bool loading = false;
   bool showPassword = false;
+  String countryCode = 'CM';
   String? error;
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -24,7 +26,18 @@ class _RegisterDialogState extends State<RegisterDialog> {
         TextField(
           controller: phone,
           keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(labelText: 'Téléphone'),
+          decoration: InputDecoration(
+            labelText: 'Téléphone',
+            prefixIcon: PhoneCountrySelector(
+              selectedCountryCode: countryCode,
+              onChanged: (country) =>
+                  setState(() => countryCode = country.code),
+            ),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 140,
+              minHeight: 48,
+            ),
+          ),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -45,7 +58,10 @@ class _RegisterDialogState extends State<RegisterDialog> {
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text(error!, style: const TextStyle(color: Colors.red)),
+            child: Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ),
       ],
     ),
@@ -68,7 +84,7 @@ class _RegisterDialogState extends State<RegisterDialog> {
                 });
                 try {
                   final result = await api.post('/api/users/register', {
-                    'telephone': phone.text.trim(),
+                    'telephone': phoneNumberForApi(phone.text, countryCode),
                     'motDePasse': password.text,
                   });
                   final id = result['id']?.toString();

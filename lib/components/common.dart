@@ -31,6 +31,42 @@ class Header extends StatelessWidget {
   );
 }
 
+class PaymentSafetyNotice extends StatelessWidget {
+  const PaymentSafetyNotice({
+    this.margin = const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+    super.key,
+  });
+
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: margin,
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: green.withValues(alpha: .09),
+      border: Border.all(color: green.withValues(alpha: .3)),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.verified_user_outlined, color: green, size: 21),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            'Pour votre sécurité et le suivi de vos dépenses, privilégiez les paiements dans WARAP via le portefeuille. Vérifiez le destinataire et le montant avant de confirmer.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class ProfileAction extends StatelessWidget {
   const ProfileAction(
     this.icon,
@@ -65,7 +101,7 @@ class MediaPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     height: 180,
     width: double.infinity,
-    color: const Color(0xFFFFE9D6),
+    color: paleYellow,
     child: const Icon(Icons.image_outlined, size: 54, color: orange),
   );
 }

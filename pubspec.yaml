@@ -37,11 +37,19 @@ dependencies:
   http: ^1.5.0
   image_picker: ^1.1.2
   video_player: ^2.9.2
+  video_trimmer: ^5.0.0
   google_nav_bar: ^5.0.7
   shared_preferences: ^2.5.3
   share_plus: ^10.1.4
   url_launcher: ^6.3.1
   web_socket_channel: ^3.0.3
+  internet_connection_checker_plus: ^3.1.2
+  file_picker: 10.3.10
+  just_audio: ^0.10.6
+  ffmpeg_kit_flutter_new_min: ^3.6.7
+  firebase_core: ^4.15.0
+  firebase_messaging: ^16.7.0
+  flutter_local_notifications: ^22.3.2
 
 dev_dependencies:
   flutter_test:

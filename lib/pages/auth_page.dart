@@ -1,6 +1,11 @@
+import 'dart:developer' as developer;
+
 import 'package:flutter/material.dart';
 
+import '../components/phone_country_field.dart';
 import '../services/api.dart';
+import '../services/connection_status.dart';
+import '../services/push_notifications.dart';
 import '../theme/app_theme.dart';
 
 class AuthPage extends StatefulWidget {
@@ -17,6 +22,7 @@ class _AuthPageState extends State<AuthPage> {
   bool loading = false;
   bool showPassword = false;
   bool showConfirmation = false;
+  String countryCode = 'CM';
   String? error;
   final phone = TextEditingController();
   final password = TextEditingController();
@@ -36,7 +42,7 @@ class _AuthPageState extends State<AuthPage> {
           ),
           const SizedBox(height: 12),
           const Text(
-            'KwataJob',
+            'WARAP',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 34,
@@ -78,7 +84,15 @@ class _AuthPageState extends State<AuthPage> {
             keyboardType: TextInputType.phone,
             decoration: InputDecoration(
               labelText: 'Numéro de téléphone',
-              prefixIcon: Icon(Icons.phone_outlined),
+              prefixIcon: PhoneCountrySelector(
+                selectedCountryCode: countryCode,
+                onChanged: (country) =>
+                    setState(() => countryCode = country.code),
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 140,
+                minHeight: 48,
+              ),
             ),
           ),
           const SizedBox(height: 14),
@@ -192,14 +206,29 @@ class _AuthPageState extends State<AuthPage> {
       error = null;
     });
     try {
-      final result = await api.post(
-        login ? '/api/users/login' : '/api/users/register',
-        {'telephone': phone.text.trim(), 'motDePasse': password.text},
-      );
+      final result = await api
+          .post(login ? '/api/users/login' : '/api/users/register', {
+            'telephone': phoneNumberForApi(phone.text, countryCode),
+            'motDePasse': password.text,
+          });
+      try {
+        await PushNotifications.instance.registerAfterLogin(
+          result['id'].toString(),
+          password.text,
+        );
+      } catch (pushError, stackTrace) {
+        developer.log(
+          'Push notifications could not be registered for this device',
+          error: pushError,
+          stackTrace: stackTrace,
+        );
+      }
       await widget.onAuthenticated(result['id'].toString(), !login);
     } catch (exception) {
       setState(
-        () => error = exception.toString().replaceFirst('Exception: ', ''),
+        () => error = api.connectionIssue.value == ConnectionIssue.none
+            ? exception.toString().replaceFirst('Exception: ', '')
+            : connectionIssueMessage(api.connectionIssue.value),
       );
     } finally {
       if (mounted) setState(() => loading = false);

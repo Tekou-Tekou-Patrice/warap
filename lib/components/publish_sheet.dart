@@ -1,13 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import 'common.dart';
-import '../services/api.dart';
+import '../pages/media_editor_page.dart';
 import '../pages/subscription_page.dart';
+import '../services/api.dart';
+import 'common.dart';
 
 class PublishSheet extends StatefulWidget {
   const PublishSheet({required this.userId, super.key});
   final String userId;
+
   @override
   State<PublishSheet> createState() => _PublishSheetState();
 }
@@ -16,17 +19,120 @@ class _PublishSheetState extends State<PublishSheet> {
   final description = TextEditingController();
   final picker = ImagePicker();
   XFile? selectedMedia;
-  String type = 'PHOTO';
   bool loading = false;
+  String type = 'PHOTO';
+  bool? _companyPublisher;
 
-  Future<void> pickMedia() async {
-    final picked = type == 'PHOTO'
-        ? await picker.pickImage(source: ImageSource.gallery, imageQuality: 85)
-        : await picker.pickVideo(
-            source: ImageSource.gallery,
-            maxDuration: const Duration(minutes: 2),
+  @override
+  void dispose() {
+    description.dispose();
+    super.dispose();
+  }
+
+  Future<void> pickMedia(ImageSource source) async {
+    if (type == 'VIDEO' && _companyPublisher == null) {
+      try {
+        final profile = await api.getProfile(widget.userId, cache: true);
+        _companyPublisher = profile['type'] == 'ENTREPRISE';
+      } catch (error) {
+        if (mounted) {
+          message(
+            context,
+            'Impossible de vérifier le type de votre profil : '
+            '${error.toString().replaceFirst('Exception: ', '')}',
           );
-    if (picked != null) setState(() => selectedMedia = picked);
+        }
+        return;
+      }
+    }
+    final picked = type == 'PHOTO'
+        ? await picker.pickImage(source: source, imageQuality: 85)
+        : await picker.pickVideo(
+            source: source,
+            maxDuration: Duration(minutes: _companyPublisher == true ? 2 : 1),
+          );
+    if (picked != null && mounted) {
+      setState(() {
+        selectedMedia = picked;
+      });
+    }
+  }
+
+  Future<void> _openEditor() async {
+    final source = selectedMedia;
+    if (source == null) return;
+    if (kIsWeb) {
+      message(
+        context,
+        'La préparation avancée est disponible dans l’application mobile. Vous pouvez publier directement le fichier original.',
+      );
+      return;
+    }
+    final result = await Navigator.of(context).push<MediaEditResult>(
+      MaterialPageRoute(
+        builder: (_) =>
+            MediaEditorPage(
+              source: source,
+              isPhoto: type == 'PHOTO',
+              maxDuration: Duration(
+                minutes: _companyPublisher == true ? 2 : 1,
+              ),
+            ),
+      ),
+    );
+    if (result != null && mounted) {
+      setState(() {
+        selectedMedia = result.media;
+        type = result.type;
+      });
+    }
+  }
+
+  Future<void> _publish() async {
+    final media = selectedMedia;
+    if (media == null) {
+      message(context, 'Choisissez et préparez d’abord un média.');
+      return;
+    }
+    setState(() => loading = true);
+    try {
+      if (type == 'VIDEO') {
+        final quota =
+            await api.get('/api/publications/quota?userId=${widget.userId}')
+                as Map<String, dynamic>;
+        if (quota['allowed'] != true) {
+          if (mounted) {
+            setState(() => loading = false);
+            await _showQuotaDialog();
+          }
+          return;
+        }
+      }
+      final uploadResult = await api.uploadMedia(
+        media,
+        type,
+        userId: widget.userId,
+      );
+      await api.post('/api/publications?auteurId=${widget.userId}', {
+        'type': type,
+        'mediaUrl': uploadResult.url,
+        'description': description.text.trim(),
+      });
+      if (uploadResult.videoTrimmed && mounted) {
+        message(
+          context,
+          'La vidéo dépassait la durée autorisée : elle a été découpée à '
+          '${_companyPublisher == true ? '2 minutes' : '1 minute'}.',
+        );
+      }
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) {
+        message(context, error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
   }
 
   @override
@@ -47,38 +153,71 @@ class _PublishSheetState extends State<PublishSheet> {
         ),
         const SizedBox(height: 14),
         DropdownButtonFormField<String>(
-          value: type,
+          initialValue: type,
           items: const [
             DropdownMenuItem(value: 'PHOTO', child: Text('Photo')),
             DropdownMenuItem(value: 'VIDEO', child: Text('Vidéo')),
           ],
-          onChanged: (v) => setState(() {
-            type = v!;
-            selectedMedia = null;
-          }),
+          onChanged: loading
+              ? null
+              : (value) {
+                  if (value == null) return;
+                  setState(() {
+                    type = value;
+                    selectedMedia = null;
+                  });
+                },
           decoration: const InputDecoration(labelText: 'Type'),
         ),
         const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: loading ? null : pickMedia,
-          icon: Icon(
-            type == 'PHOTO'
-                ? Icons.photo_library_outlined
-                : Icons.video_library_outlined,
-          ),
-          label: Text(
-            selectedMedia == null
-                ? 'Choisir une ${type == 'PHOTO' ? 'image' : 'vidéo'}'
-                : 'Changer le média',
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: loading
+                    ? null
+                    : () => pickMedia(ImageSource.gallery),
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Galerie'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: loading ? null : () => pickMedia(ImageSource.camera),
+                icon: const Icon(Icons.camera_alt_outlined),
+                label: const Text('Caméra'),
+              ),
+            ),
+          ],
         ),
-        if (selectedMedia != null)
+        if (selectedMedia != null) ...[
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               selectedMedia!.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: loading ? null : _openEditor,
+              icon: const Icon(Icons.tune),
+              label: const Text('Préparer et modifier (facultatif)'),
+            ),
+          ),
+        ],
+        if (type == 'VIDEO')
+          Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'Les vidéos sont limitées à '
+              '${_companyPublisher == true ? '2 minutes' : '1 minute'}. '
+              'Vous pouvez les découper et régler le son avant publication.',
+              style: const TextStyle(fontSize: 12),
             ),
           ),
         const SizedBox(height: 10),
@@ -91,53 +230,7 @@ class _PublishSheetState extends State<PublishSheet> {
         SizedBox(
           width: double.infinity,
           child: FilledButton(
-            onPressed: loading
-                ? null
-                : () async {
-                    if (selectedMedia == null) {
-                      message(
-                        context,
-                        'Choisissez d’abord une image ou une vidéo.',
-                      );
-                      return;
-                    }
-                    setState(() => loading = true);
-                    try {
-                      if (type == 'VIDEO') {
-                        final quota =
-                            await api.get(
-                                  '/api/publications/quota?userId=${widget.userId}',
-                                )
-                                as Map<String, dynamic>;
-                        if (quota['allowed'] != true) {
-                          if (mounted) {
-                            setState(() => loading = false);
-                            await _showQuotaDialog();
-                          }
-                          return;
-                        }
-                      }
-                      final mediaUrl = await api.uploadMedia(
-                        selectedMedia!,
-                        type,
-                      );
-                      await api
-                          .post('/api/publications?auteurId=${widget.userId}', {
-                            'type': type,
-                            'mediaUrl': mediaUrl,
-                            'description': description.text.trim(),
-                          });
-                      if (mounted) Navigator.pop(context, true);
-                    } catch (e) {
-                      if (mounted)
-                        message(
-                          context,
-                          e.toString().replaceFirst('Exception: ', ''),
-                        );
-                    } finally {
-                      if (mounted) setState(() => loading = false);
-                    }
-                  },
+            onPressed: loading || selectedMedia == null ? null : _publish,
             child: loading
                 ? const CircularProgressIndicator()
                 : const Text('Publier'),

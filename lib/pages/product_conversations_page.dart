@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../components/common.dart';
 import '../services/api.dart';
 import 'chat_room_page.dart';
 
@@ -72,70 +73,79 @@ class _ProductConversationsPageState extends State<ProductConversationsPage> {
       title: const Text('Messages produits'),
       actions: [
         IconButton(
-          onPressed: () => setState(() => conversations = _load()),
+          onPressed: () => setState(() {
+            conversations = _load();
+          }),
           icon: const Icon(Icons.refresh),
         ),
       ],
     ),
-    body: FutureBuilder<List<Map<String, dynamic>>>(
-      future: conversations,
-      builder: (_, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snapshot.hasError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Text(
-                'Impossible de charger les messages.\n${snapshot.error}',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
-        }
-        final items = snapshot.data ?? [];
-        if (items.isEmpty) {
-          return const Center(
-            child: Text('Aucune discussion produit pour le moment.'),
-          );
-        }
-        return ListView.separated(
-          padding: const EdgeInsets.all(12),
-          itemCount: items.length,
-          separatorBuilder: (_, _) => const Divider(height: 1),
-          itemBuilder: (_, index) {
-            final item = items[index];
-            final message = item['message'] as Map<String, dynamic>;
-            final product = item['product'] as Map<String, dynamic>?;
-            final other = item['other'] as Map<String, dynamic>;
-            final productId = message['produitId'].toString();
-            return ListTile(
-              leading: const CircleAvatar(
-                child: Icon(Icons.shopping_bag_outlined),
-              ),
-              title: Text(product?['titre']?.toString() ?? 'Produit'),
-              subtitle: Text(
-                '${_name(other)}\n${message['contenu'] ?? ''}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              isThreeLine: true,
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ChatRoomPage(
-                    userId: widget.userId,
-                    otherUserId: other['id'].toString(),
-                    productId: productId,
-                    title: 'Discussion produit',
+    body: Column(
+      children: [
+        const PaymentSafetyNotice(),
+        Expanded(
+          child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: conversations,
+            builder: (_, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      'Impossible de charger les messages.\n${snapshot.error}',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+                );
+              }
+              final items = snapshot.data ?? [];
+              if (items.isEmpty) {
+                return const Center(
+                  child: Text('Aucune discussion produit pour le moment.'),
+                );
+              }
+              return ListView.separated(
+                padding: const EdgeInsets.all(12),
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (_, index) {
+                  final item = items[index];
+                  final message = item['message'] as Map<String, dynamic>;
+                  final product = item['product'] as Map<String, dynamic>?;
+                  final other = item['other'] as Map<String, dynamic>;
+                  final productId = message['produitId'].toString();
+                  return ListTile(
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.shopping_bag_outlined),
+                    ),
+                    title: Text(product?['titre']?.toString() ?? 'Produit'),
+                    subtitle: Text(
+                      '${_name(other)}\n${message['contenu'] ?? ''}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    isThreeLine: true,
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ChatRoomPage(
+                          userId: widget.userId,
+                          otherUserId: other['id'].toString(),
+                          productId: productId,
+                          title: 'Discussion produit',
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
     ),
   );
 }

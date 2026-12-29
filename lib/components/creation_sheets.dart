@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/api.dart';
+import '../services/need_categories.dart';
 import '../theme/app_theme.dart';
 
 class PublishNeedSheet extends StatefulWidget {
@@ -18,12 +19,16 @@ class _PublishNeedSheetState extends State<PublishNeedSheet> {
   final district = TextEditingController();
   final budget = TextEditingController();
   final description = TextEditingController();
+  String urgency = 'MOYENNE';
+  bool today = false;
   bool loading = false;
+  String? selectedCategory;
+  late Future<List<String>> categories = loadNeedCategories();
   late Future<dynamic> profile = api.getProfile(widget.userId);
 
   @override
   Widget build(BuildContext context) => _SheetFrame(
-    title: 'Publier un besoin',
+    title: 'Publier une mission',
     children: [
       FutureBuilder<dynamic>(
         future: profile,
@@ -34,7 +39,7 @@ class _PublishNeedSheetState extends State<PublishNeedSheet> {
             children: [
               CircleAvatar(
                 radius: 22,
-                backgroundColor: const Color(0xFFFFE3CB),
+                backgroundColor: paleYellow,
                 backgroundImage:
                     photoUrl == null || photoUrl.isEmpty || photoUrl == 'null'
                     ? null
@@ -66,7 +71,79 @@ class _PublishNeedSheetState extends State<PublishNeedSheet> {
       const SizedBox(height: 10),
       TextField(
         controller: job,
-        decoration: const InputDecoration(labelText: 'Métier recherché'),
+        onChanged: (value) {
+          if (selectedCategory != null && value != selectedCategory) {
+            setState(() => selectedCategory = null);
+          }
+        },
+        decoration: const InputDecoration(
+          labelText: 'Métier recherché (facultatif)',
+        ),
+      ),
+      FutureBuilder<List<String>>(
+        future: categories,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('Les catégories ne sont pas disponibles.'),
+            );
+          }
+          final items = snapshot.data ?? [];
+          if (items.isEmpty) return const SizedBox.shrink();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 8),
+              const Text('Catégorie (facultative)'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Aucune'),
+                    selected: selectedCategory == null,
+                    onSelected: (_) => setState(() {
+                      selectedCategory = null;
+                      job.clear();
+                    }),
+                  ),
+                  ...items.map(
+                    (item) => ChoiceChip(
+                      label: Text(item),
+                      selected: selectedCategory == item,
+                      onSelected: (_) => setState(() {
+                        selectedCategory = item;
+                        job.text = item;
+                      }),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: 10),
+      DropdownButtonFormField<String>(
+        initialValue: urgency,
+        decoration: const InputDecoration(labelText: 'Urgence'),
+        items: const [
+          DropdownMenuItem(value: 'BASSE', child: Text('Quand vous pouvez')),
+          DropdownMenuItem(value: 'MOYENNE', child: Text('Normale')),
+          DropdownMenuItem(value: 'HAUTE', child: Text('Urgent')),
+        ],
+        onChanged: (value) {
+          if (value != null) setState(() => urgency = value);
+        },
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Mission du jour'),
+        subtitle: const Text('À réaliser aujourd’hui, affichée en priorité.'),
+        value: today,
+        onChanged: (value) => setState(() => today = value),
       ),
       const SizedBox(height: 10),
       Row(
@@ -99,14 +176,16 @@ class _PublishNeedSheetState extends State<PublishNeedSheet> {
         decoration: const InputDecoration(labelText: 'Décrivez votre besoin'),
       ),
       const SizedBox(height: 16),
-      _submit(context, 'Publier le besoin', () async {
+      _submit(context, 'Publier la mission', () async {
         await api.post('/api/besoins?userId=${widget.userId}', {
           'titre': title.text.trim(),
-          'metier': job.text.trim(),
+          'metier': job.text.trim().isEmpty ? null : job.text.trim(),
           'ville': city.text.trim(),
           'quartier': district.text.trim(),
           'budget': double.tryParse(budget.text.trim()),
           'description': description.text.trim(),
+          'urgence': urgency,
+          'baraDuJour': today,
         });
       }),
     ],
@@ -121,7 +200,6 @@ class _PublishNeedSheetState extends State<PublishNeedSheet> {
         ? null
         : () async {
             if (title.text.trim().isEmpty ||
-                job.text.trim().isEmpty ||
                 city.text.trim().isEmpty ||
                 description.text.trim().isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -240,7 +318,7 @@ class _PublishProductSheetState extends State<PublishProductSheet> {
                 try {
                   String? photoUrl;
                   if (photo != null) {
-                    photoUrl = await api.uploadMedia(photo!, 'PHOTO');
+                    photoUrl = (await api.uploadMedia(photo!, 'PHOTO')).url;
                   }
                   await api.post('/api/produits?userId=${widget.userId}', {
                     'titre': title.text.trim(),

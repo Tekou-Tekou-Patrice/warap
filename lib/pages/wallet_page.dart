@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../components/common.dart';
+import '../components/wallet_transfer_dialog.dart';
+import '../components/wallet_password_dialog.dart';
 import '../services/api.dart';
 import '../theme/app_theme.dart';
 
@@ -17,62 +20,160 @@ class _WalletPageState extends State<WalletPage> {
   Map<String, dynamic>? wallet;
   List<dynamic> history = [];
   bool loading = false;
-  bool hideBalance = false;
+  bool hideBalance = true;
   @override
   void initState() {
     super.initState();
-    load();
   }
 
   @override
   void didUpdateWidget(covariant WalletPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.userId != widget.userId) load();
+    if (oldWidget.userId != widget.userId) {
+      wallet = null;
+      history = [];
+      hideBalance = true;
+    }
   }
 
-  Future<void> load() async {
+  Future<void> load(String walletPassword) async {
     if (widget.userId == null) return;
     setState(() => loading = true);
     try {
       final result = await Future.wait([
-        api.get('/api/wallets/${widget.userId}'),
-        api.get('/api/wallets/${widget.userId}/transactions'),
+        api.get(
+          '/api/wallets/${widget.userId}',
+          walletPassword: walletPassword,
+        ),
+        api.get(
+          '/api/wallets/${widget.userId}/transactions',
+          walletPassword: walletPassword,
+        ),
       ]);
       setState(() {
         wallet = result[0] as Map<String, dynamic>;
         history = result[1] as List<dynamic>;
+        hideBalance = false;
       });
-    } catch (_) {
-      if (mounted) message(context, 'Impossible de charger le wallet.');
+    } catch (error) {
+      if (mounted) {
+        message(
+          context,
+          error.toString().contains('401')
+              ? 'Mot de passe incorrect.'
+              : 'Impossible de charger le portefeuille : $error',
+        );
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
   }
 
+  Future<void> _toggleBalance() async {
+    if (!hideBalance) {
+      setState(() {
+        hideBalance = true;
+        wallet = null;
+        history = [];
+      });
+      return;
+    }
+    final password = await requestWalletPassword(
+      context,
+      title: 'Afficher le solde',
+    );
+    if (password != null && mounted) await load(password);
+  }
+
+  Future<void> _refreshWallet() async {
+    if (hideBalance) return;
+    final password = await requestWalletPassword(
+      context,
+      title: 'Actualiser le portefeuille',
+    );
+    if (password != null && mounted) await load(password);
+  }
+
+  Future<void> _refreshAfterWalletAction(String password) async {
+    if (!hideBalance && mounted) await load(password);
+  }
+
+  Future<void> _openWalletAction({required bool withdrawal}) async {
+    final password = await requestWalletPassword(
+      context,
+      title: withdrawal ? 'Confirmer le retrait' : 'Confirmer le dépôt',
+      message: 'Entrez votre mot de passe avant de continuer.',
+    );
+    if (password == null || !mounted) return;
+    try {
+      final result =
+          await api.get(
+                '/api/wallets/${widget.userId}',
+                walletPassword: password,
+              )
+              as Map<String, dynamic>;
+      final balance = _asDouble(result['solde']);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => withdrawal
+            ? WithdrawalDialog(
+                userId: widget.userId!,
+                balance: balance,
+                walletPassword: password,
+                onDone: () => _refreshAfterWalletAction(password),
+              )
+            : DepositDialog(
+                userId: widget.userId!,
+                walletPassword: password,
+                onDone: () => _refreshAfterWalletAction(password),
+              ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      message(context, 'Vérification refusée : $error');
+    }
+  }
+
+  Future<void> _openTransfer() async {
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (_) => WalletTransferDialog(senderId: widget.userId!),
+    );
+    if (sent == true && mounted && !hideBalance) {
+      setState(() {
+        hideBalance = true;
+        wallet = null;
+        history = [];
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (widget.userId == null)
+    if (widget.userId == null) {
       return const Locked(
         icon: Icons.account_balance_wallet_outlined,
-        title: 'Votre wallet',
+        title: 'Votre portefeuille',
         text: 'Créez un compte pour accéder à votre solde et vos transactions.',
       );
+    }
     return Scaffold(
-      appBar: AppBar(title: const Text('Mon wallet')),
+      appBar: AppBar(title: const Text('Mon portefeuille')),
       body: RefreshIndicator(
-        onRefresh: load,
+        onRefresh: _refreshWallet,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
             const Header(
-              'Mon wallet',
+              'Mon portefeuille',
               subtitle: 'Gérez vos paiements en toute simplicité.',
             ),
             Container(
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF1C2733), Color(0xFF34495E)],
+                  colors: [green, Color(0xFF0B5D34)],
                 ),
                 borderRadius: BorderRadius.circular(22),
               ),
@@ -100,8 +201,7 @@ class _WalletPageState extends State<WalletPage> {
                       tooltip: hideBalance
                           ? 'Afficher le solde'
                           : 'Masquer le solde',
-                      onPressed: () =>
-                          setState(() => hideBalance = !hideBalance),
+                      onPressed: loading ? null : _toggleBalance,
                       color: Colors.white,
                       icon: Icon(
                         hideBalance
@@ -115,13 +215,7 @@ class _WalletPageState extends State<WalletPage> {
                     children: [
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: () => showDialog(
-                            context: context,
-                            builder: (_) => DepositDialog(
-                              userId: widget.userId!,
-                              onDone: load,
-                            ),
-                          ),
+                          onPressed: () => _openWalletAction(withdrawal: false),
                           icon: const Icon(Icons.add),
                           label: const Text('Déposer'),
                         ),
@@ -129,14 +223,7 @@ class _WalletPageState extends State<WalletPage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: () => showDialog(
-                            context: context,
-                            builder: (_) => WithdrawalDialog(
-                              userId: widget.userId!,
-                              balance: _asDouble(wallet?['solde']),
-                              onDone: load,
-                            ),
-                          ),
+                          onPressed: () => _openWalletAction(withdrawal: true),
                           icon: const Icon(Icons.arrow_upward),
                           label: const Text('Retirer'),
                           style: OutlinedButton.styleFrom(
@@ -147,6 +234,19 @@ class _WalletPageState extends State<WalletPage> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _openTransfer,
+                      icon: const Icon(Icons.send_outlined),
+                      label: const Text('Envoyer de l’argent à un utilisateur'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white54),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -155,38 +255,48 @@ class _WalletPageState extends State<WalletPage> {
               'Historique récent',
               style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
             ),
+            if (hideBalance)
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: Center(
+                  child: Text(
+                    'Appuyez sur l’œil et entrez votre mot de passe pour consulter le portefeuille.',
+                  ),
+                ),
+              ),
             if (loading) const LinearProgressIndicator(),
-            if (!loading && history.isEmpty)
+            if (!hideBalance && !loading && history.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(30),
                 child: Center(child: Text('Aucune transaction.')),
               ),
-            ...history
-                .take(10)
-                .map(
-                  (item) => Card(
-                    elevation: 0,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const CircleAvatar(
-                        backgroundColor: Color(0xFFFFE9D6),
-                        child: Icon(Icons.swap_horiz, color: orange),
-                      ),
-                      title: Text(
-                        item['description']?.toString() ??
-                            item['type']?.toString() ??
-                            'Transaction',
-                      ),
-                      subtitle: Text(
-                        item['statut']?.toString() ?? 'EN_ATTENTE',
-                      ),
-                      trailing: Text(
-                        '${item['montant'] ?? ''} FCFA',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+            if (!hideBalance)
+              ...history
+                  .take(10)
+                  .map(
+                    (item) => Card(
+                      elevation: 0,
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const CircleAvatar(
+                          backgroundColor: paleYellow,
+                          child: Icon(Icons.swap_horiz, color: orange),
+                        ),
+                        title: Text(
+                          item['description']?.toString() ??
+                              item['type']?.toString() ??
+                              'Transaction',
+                        ),
+                        subtitle: Text(
+                          item['statut']?.toString() ?? 'EN_ATTENTE',
+                        ),
+                        trailing: Text(
+                          '${item['montant'] ?? ''} FCFA',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                   ),
-                ),
           ],
         ),
       ),
@@ -201,11 +311,13 @@ class WithdrawalDialog extends StatefulWidget {
   const WithdrawalDialog({
     required this.userId,
     required this.balance,
+    required this.walletPassword,
     required this.onDone,
     super.key,
   });
   final String userId;
   final double balance;
+  final String walletPassword;
   final Future<void> Function() onDone;
 
   @override
@@ -247,7 +359,7 @@ class _WithdrawalDialogState extends State<WithdrawalDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Retirer du wallet'),
+    title: const Text('Retirer du portefeuille'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -275,7 +387,7 @@ class _WithdrawalDialogState extends State<WithdrawalDialog> {
             padding: EdgeInsets.only(top: 8),
             child: Text(
               'Le montant demandé dépasse le solde disponible.',
-              style: TextStyle(color: Colors.red),
+              style: TextStyle(color: red),
             ),
           ),
       ],
@@ -307,11 +419,11 @@ class _WithdrawalDialogState extends State<WithdrawalDialog> {
         'montant': requested,
         'provider': 'WARAP',
         'description': 'Demande de retrait WARAP',
-      });
+      }, walletPassword: widget.walletPassword);
       if (mounted) {
+        message(context, 'Demande de retrait enregistrée.');
         Navigator.pop(context);
         await widget.onDone();
-        message(context, 'Demande de retrait enregistrée.');
       }
     } catch (error) {
       if (mounted) message(context, error.toString());
@@ -322,8 +434,14 @@ class _WithdrawalDialogState extends State<WithdrawalDialog> {
 }
 
 class DepositDialog extends StatefulWidget {
-  const DepositDialog({required this.userId, required this.onDone, super.key});
+  const DepositDialog({
+    required this.userId,
+    required this.walletPassword,
+    required this.onDone,
+    super.key,
+  });
   final String userId;
+  final String walletPassword;
   final Future<void> Function() onDone;
 
   @override
@@ -332,45 +450,216 @@ class DepositDialog extends StatefulWidget {
 
 class _DepositDialogState extends State<DepositDialog> {
   final amount = TextEditingController();
+  final customerEmail = TextEditingController();
+  final customerName = TextEditingController();
   final orangeCode = TextEditingController();
+
+  bool isSasPay = true;
+  String selectedProvider = 'ORANGE_MONEY';
   bool loading = false;
   bool loadingSettings = true;
+  bool checkingStatus = false;
+  String? currentDepositId;
+  String? checkoutUrl;
+  String? paymentStatus;
+  Timer? pollTimer;
+  int pollAttempts = 0;
+
   String orangeNumber = '';
   String mtnNumber = '';
-  String selectedProvider = 'ORANGE';
 
   @override
   void initState() {
     super.initState();
-    loadSettings();
+    loadUserDataAndSettings();
   }
 
-  Future<void> loadSettings() async {
+  @override
+  void dispose() {
+    pollTimer?.cancel();
+    amount.dispose();
+    customerEmail.dispose();
+    customerName.dispose();
+    orangeCode.dispose();
+    super.dispose();
+  }
+
+  Future<void> loadUserDataAndSettings() async {
     try {
-      final data = await api.get('/api/admin/settings') as Map<String, dynamic>;
+      final settings =
+          await api.get('/api/admin/settings') as Map<String, dynamic>;
       if (mounted) {
         setState(() {
-          orangeNumber = data['orangeNumber']?.toString().trim() ?? '';
-          mtnNumber = data['mtnNumber']?.toString().trim() ?? '';
+          orangeNumber = settings['orangeNumber']?.toString().trim() ?? '';
+          mtnNumber = settings['mtnNumber']?.toString().trim() ?? '';
           loadingSettings = false;
         });
       }
     } catch (_) {
       if (mounted) setState(() => loadingSettings = false);
     }
+
+    try {
+      final prof = await api.getProfile(widget.userId);
+      if (mounted) {
+        setState(() {
+          customerEmail.text = prof['email']?.toString().trim() ?? '';
+          customerName.text = prof['nom']?.toString().trim() ?? '';
+        });
+      }
+    } catch (_) {}
   }
 
-  String get activeReceiverNumber {
-    if (selectedProvider == 'MTN') return mtnNumber;
-    return orangeNumber;
+  Future<void> submitSasPay() async {
+    final rawAmount = num.tryParse(amount.text.trim().replaceAll(',', '.'));
+    if (rawAmount == null || rawAmount <= 0 || rawAmount % 1 != 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Saisissez un montant valide en FCFA, sans décimales.'),
+        ),
+      );
+      return;
+    }
+    if (customerEmail.text.trim().isEmpty || customerName.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Saisissez votre nom et votre adresse e-mail.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      loading = true;
+      paymentStatus = 'Création du lien de paiement SasPay...';
+    });
+
+    try {
+      final res =
+          await api.post('/api/wallets/${widget.userId}/depot/saspay', {
+                'montant': rawAmount,
+                'customerEmail': customerEmail.text.trim(),
+                'customerName': customerName.text.trim(),
+              }, walletPassword: widget.walletPassword)
+              as Map<String, dynamic>;
+
+      final sessionId = res['checkoutSessionId']?.toString();
+      final link = res['checkoutUrl']?.toString();
+      if (sessionId == null ||
+          sessionId.isEmpty ||
+          link == null ||
+          link.isEmpty) {
+        throw Exception('Lien ou identifiant de paiement manquant.');
+      }
+
+      setState(() {
+        currentDepositId = sessionId;
+        checkoutUrl = link;
+        paymentStatus = 'Ouvrez la page SasPay et confirmez le paiement.';
+        loading = false;
+        pollAttempts = 0;
+      });
+
+      startPolling(sessionId);
+      var opened = false;
+      try {
+        opened = await launchUrl(
+          Uri.parse(link),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {}
+      if (!opened && mounted) {
+        setState(() {
+          paymentStatus =
+              'Le lien est prêt. Appuyez sur « Ouvrir le paiement » pour continuer.';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          loading = false;
+          paymentStatus = null;
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Erreur: $e')));
+      }
+    }
+  }
+
+  void startPolling(String depositId) {
+    pollTimer?.cancel();
+    pollTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
+      pollAttempts++;
+      if (pollAttempts > 20) {
+        timer.cancel();
+        if (mounted) {
+          setState(() {
+            paymentStatus =
+                'Le délai d’attente automatique est dépassé. Si vous avez validé sur votre téléphone, cliquez sur "Vérifier le statut".';
+          });
+        }
+        return;
+      }
+      await checkStatus(depositId, fromTimer: true);
+    });
+  }
+
+  Future<void> checkStatus(String depositId, {bool fromTimer = false}) async {
+    if (checkingStatus) return;
+    checkingStatus = true;
+    try {
+      final tx =
+          await api.get(
+                '/api/wallets/${widget.userId}/depot/saspay/check/$depositId',
+                walletPassword: widget.walletPassword,
+              )
+              as Map<String, dynamic>;
+      final statut = tx['statut']?.toString();
+
+      if (statut == 'COMPLETEE') {
+        pollTimer?.cancel();
+        if (mounted) {
+          setState(() {
+            paymentStatus = 'Paiement confirmé avec succès !';
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: green,
+              content: Text('Votre portefeuille a été crédité avec succès !'),
+            ),
+          );
+          await widget.onDone();
+          if (mounted) {
+            Navigator.pop(context);
+          }
+        }
+      } else if (statut == 'ECHOUEE') {
+        pollTimer?.cancel();
+        if (mounted) {
+          setState(() {
+            paymentStatus =
+                'La transaction a échoué ou a été refusée par votre opérateur.';
+          });
+        }
+      }
+    } catch (e) {
+      if (!fromTimer && mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Vérification impossible: $e')));
+      }
+    } finally {
+      checkingStatus = false;
+    }
   }
 
   String? get ussdCode {
     final value = amount.text.trim();
     final code = orangeCode.text.trim();
-    if (selectedProvider == 'MTN') {
+    if (selectedProvider == 'MTN_MOMO') {
       if (mtnNumber.isEmpty) return null;
-      return 'Préparez le paiement MoMo avec le numéro configuré: $mtnNumber. Le backend est prêt pour le callback MTN.';
+      return 'Préparez le paiement MoMo avec le numéro configuré: $mtnNumber.';
     }
     if (orangeNumber.isEmpty || code.isEmpty || value.isEmpty) {
       return null;
@@ -380,17 +669,9 @@ class _DepositDialogState extends State<DepositDialog> {
 
   Future<void> launchOrangeMoney() async {
     final code = ussdCode;
-    if (code == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Le numéro du fournisseur doit être configuré par l’administrateur, puis saisissez votre code de paiement.',
-          ),
-        ),
-      );
-      return;
-    }
+    if (code == null) return;
     final uri = Uri(scheme: 'tel', path: code);
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final launched = await launchUrl(
         uri,
@@ -398,133 +679,194 @@ class _DepositDialogState extends State<DepositDialog> {
       );
       if (!launched && mounted) {
         await Clipboard.setData(ClipboardData(text: code));
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Orange Money ne peut pas être ouvert automatiquement. Le code a été copié.',
-            ),
-          ),
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Le code USSD a été copié.')),
         );
       }
     } catch (error) {
       if (mounted) {
         await Clipboard.setData(ClipboardData(text: code));
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Impossible d’ouvrir Orange Money : $error')),
-        );
+        messenger.showSnackBar(SnackBar(content: Text('Code copié : $code')));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Dépôt wallet'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (loadingSettings) const LinearProgressIndicator(),
-        if (!loadingSettings && activeReceiverNumber.isEmpty)
-          const Text(
-            'Le compte de réception Orange Money ou MTN n’est pas encore configuré par l’administrateur.',
-          ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          value: selectedProvider,
-          decoration: const InputDecoration(labelText: 'Moyen de paiement'),
-          items: const [
-            DropdownMenuItem(value: 'ORANGE', child: Text('Orange Money')),
-            DropdownMenuItem(value: 'MTN', child: Text('MTN MoMo')),
-          ],
-          onChanged: (value) {
-            if (value != null) setState(() => selectedProvider = value);
-          },
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: amount,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Montant FCFA'),
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 12),
-        if (selectedProvider == 'ORANGE')
-          TextField(
-            controller: orangeCode,
-            keyboardType: TextInputType.text,
-            decoration: const InputDecoration(
-              labelText: 'Code OM *',
-              hintText: 'Code du compte Orange Money',
-            ),
-            onChanged: (_) => setState(() {}),
-          )
-        else
-          Text(
-            'Le callback MTN sera validé côté backend une fois le paiement confirmé par le fournisseur.',
-            style: TextStyle(
-              color: Theme.of(context).textTheme.bodySmall?.color,
-            ),
-          ),
-        const SizedBox(height: 12),
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'Instruction de paiement',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ),
-        const SizedBox(height: 6),
-        SelectableText(
-          ussdCode ??
-              'Le code ou l’instruction sera généré après le montant et le fournisseur.',
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-        ),
-        if (ussdCode != null)
+    title: const Text('Dépôt dans le portefeuille'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: launchOrangeMoney,
-                  icon: const Icon(Icons.phone_android),
-                  label: Text(
-                    selectedProvider == 'ORANGE'
-                        ? 'Exécuter le code Orange Money'
-                        : 'Préparer le paiement MoMo',
-                  ),
+                child: ChoiceChip(
+                  label: const Text('Lien SasPay'),
+                  selected: isSasPay,
+                  onSelected: currentDepositId != null
+                      ? null
+                      : (v) => setState(() => isSasPay = true),
                 ),
               ),
-              IconButton(
-                tooltip: 'Copier l’instruction',
-                onPressed: () =>
-                    Clipboard.setData(ClipboardData(text: ussdCode!)),
-                icon: const Icon(Icons.copy),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ChoiceChip(
+                  label: const Text('USSD Manuel'),
+                  selected: !isSasPay,
+                  onSelected: currentDepositId != null
+                      ? null
+                      : (v) => setState(() => isSasPay = false),
+                ),
               ),
             ],
           ),
-      ],
+          const SizedBox(height: 16),
+          if (!isSasPay)
+            DropdownButtonFormField<String>(
+              initialValue: selectedProvider,
+              decoration: const InputDecoration(labelText: 'Moyen de paiement'),
+              items: const [
+                DropdownMenuItem(
+                  value: 'ORANGE_MONEY',
+                  child: Text('Orange Money Cameroun'),
+                ),
+                DropdownMenuItem(
+                  value: 'MTN_MOMO',
+                  child: Text('MTN Mobile Money Cameroun'),
+                ),
+              ],
+              onChanged: currentDepositId != null
+                  ? null
+                  : (value) {
+                      if (value != null) {
+                        setState(() => selectedProvider = value);
+                      }
+                    },
+            ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: amount,
+            enabled: currentDepositId == null,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Montant (FCFA)',
+              hintText: 'Ex: 500',
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (isSasPay) ...[
+            TextField(
+              controller: customerName,
+              enabled: currentDepositId == null,
+              decoration: const InputDecoration(labelText: 'Nom du client'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: customerEmail,
+              enabled: currentDepositId == null,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'Adresse e-mail'),
+            ),
+            if (checkoutUrl != null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => launchUrl(
+                  Uri.parse(checkoutUrl!),
+                  mode: LaunchMode.externalApplication,
+                ),
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('Ouvrir le paiement'),
+              ),
+            ],
+            if (paymentStatus != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                ),
+                child: Column(
+                  children: [
+                    if (currentDepositId != null &&
+                        pollTimer?.isActive == true &&
+                        !paymentStatus!.contains('succès') &&
+                        !paymentStatus!.contains('échoué'))
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 8),
+                        child: SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        ),
+                      ),
+                    Text(
+                      paymentStatus!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w500,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ] else ...[
+            if (selectedProvider == 'ORANGE_MONEY') ...[
+              TextField(
+                controller: orangeCode,
+                keyboardType: TextInputType.text,
+                decoration: const InputDecoration(
+                  labelText: 'Code OM *',
+                  hintText: 'Code du compte Orange Money',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 12),
+            ],
+            SelectableText(
+              ussdCode ?? 'Saisissez le montant pour générer l’instruction.',
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ],
+        ],
+      ),
     ),
     actions: [
       TextButton(
         onPressed: loading ? null : () => Navigator.pop(context),
-        child: const Text('Annuler'),
+        child: const Text('Fermer'),
       ),
-      FilledButton(
-        onPressed: loading
-            ? null
-            : () async {
-                if (ussdCode == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Saisissez le montant et le fournisseur avant de continuer.',
-                      ),
+      if (isSasPay) ...[
+        if (currentDepositId != null)
+          OutlinedButton.icon(
+            onPressed: () => checkStatus(currentDepositId!),
+            icon: const Icon(Icons.refresh, size: 18),
+            label: const Text('Vérifier statut'),
+          )
+        else
+          FilledButton(
+            onPressed: loading ? null : submitSasPay,
+            child: loading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
                     ),
-                  );
-                  return;
-                }
-                await launchOrangeMoney();
-              },
-        child: const Text('Suivant'),
-      ),
+                  )
+                : const Text('Créer le lien SasPay'),
+          ),
+      ] else
+        FilledButton(
+          onPressed: launchOrangeMoney,
+          child: const Text('Composer USSD'),
+        ),
     ],
   );
 }
