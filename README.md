@@ -33,6 +33,9 @@ français standard et le thème utilise le vert, le jaune et le rouge.
 
 Depuis un émulateur Android, le backend Spring Boot doit écouter sur le port
 `8005`. L’application utilise par défaut `http://10.0.2.2:8005`.
+Les builds profile/release utilisent par défaut
+`https://warap-onescompany.duckdns.org`. La valeur `API_URL` passée avec
+`--dart-define` remplace toujours cette adresse.
 
 ```bash
 flutter pub get
@@ -43,6 +46,12 @@ Pour utiliser une autre adresse API :
 
 ```bash
 flutter run --dart-define=API_URL=http://192.168.1.10:8005
+```
+
+Pour construire l’APK de release connecté au backend de production :
+
+```bash
+flutter build apk --release
 ```
 
 Les écrans principaux sont reliés aux routes `/api/publications`, `/api/besoins`,

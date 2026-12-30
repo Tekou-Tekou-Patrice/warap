@@ -7,6 +7,8 @@ import '../services/api.dart';
 import '../services/connection_status.dart';
 import '../services/push_notifications.dart';
 import '../theme/app_theme.dart';
+import 'forgot_password_page.dart';
+import 'whatsapp_otp_page.dart';
 
 class AuthPage extends StatefulWidget {
   const AuthPage({required this.onAuthenticated, super.key});
@@ -27,6 +29,14 @@ class _AuthPageState extends State<AuthPage> {
   final phone = TextEditingController();
   final password = TextEditingController();
   final confirmation = TextEditingController();
+
+  @override
+  void dispose() {
+    phone.dispose();
+    password.dispose();
+    confirmation.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -106,6 +116,20 @@ class _AuthPageState extends State<AuthPage> {
             ),
             onTap: () => setState(() {}),
           ),
+          if (login)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: loading
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ForgotPasswordPage(),
+                        ),
+                      ),
+                child: const Text('Mot de passe oublié ?'),
+              ),
+            ),
           if (!login) ...[
             const SizedBox(height: 14),
             TextField(
@@ -201,37 +225,61 @@ class _AuthPageState extends State<AuthPage> {
       setState(() => error = 'Les mots de passe ne correspondent pas.');
       return;
     }
+    final telephone = phoneNumberForApi(phone.text, countryCode);
     setState(() {
       loading = true;
       error = null;
     });
     try {
-      final result = await api
-          .post(login ? '/api/users/login' : '/api/users/register', {
-            'telephone': phoneNumberForApi(phone.text, countryCode),
-            'motDePasse': password.text,
-          });
-      try {
-        await PushNotifications.instance.registerAfterLogin(
-          result['id'].toString(),
-          password.text,
+      if (login) {
+        final result = await api.post('/api/users/login', {
+          'telephone': telephone,
+          'motDePasse': password.text,
+        });
+        await _finishAuthentication(result['id'].toString(), false);
+      } else {
+        await api.post('/api/users/registration/request-code', {
+          'telephone': telephone,
+        });
+        if (!mounted) return;
+        final userId = await Navigator.of(context).push<String>(
+          MaterialPageRoute<String>(
+            builder: (_) => WhatsappOtpPage.registration(
+              telephone: telephone,
+              password: password.text,
+            ),
+          ),
         );
-      } catch (pushError, stackTrace) {
-        developer.log(
-          'Push notifications could not be registered for this device',
-          error: pushError,
-          stackTrace: stackTrace,
+        if (userId != null) {
+          await _finishAuthentication(userId, true);
+        }
+      }
+    } catch (exception) {
+      if (mounted) {
+        setState(
+          () => error = api.connectionIssue.value == ConnectionIssue.none
+              ? exception.toString().replaceFirst('Exception: ', '')
+              : connectionIssueMessage(api.connectionIssue.value),
         );
       }
-      await widget.onAuthenticated(result['id'].toString(), !login);
-    } catch (exception) {
-      setState(
-        () => error = api.connectionIssue.value == ConnectionIssue.none
-            ? exception.toString().replaceFirst('Exception: ', '')
-            : connectionIssueMessage(api.connectionIssue.value),
-      );
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  Future<void> _finishAuthentication(String userId, bool isRegistration) async {
+    try {
+      await PushNotifications.instance.registerAfterLogin(
+        userId,
+        password.text,
+      );
+    } catch (pushError, stackTrace) {
+      developer.log(
+        'Push notifications could not be registered for this device',
+        error: pushError,
+        stackTrace: stackTrace,
+      );
+    }
+    await widget.onAuthenticated(userId, isRegistration);
   }
 }

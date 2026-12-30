@@ -26,9 +26,9 @@ class Api {
            baseUrl ??
            const String.fromEnvironment(
              'API_URL',
-             defaultValue: kIsWeb
-                 ? 'http://localhost:8005'
-                 : 'http://10.0.2.2:8005',
+             defaultValue: kDebugMode
+                 ? (kIsWeb ? 'http://localhost:8005' : 'http://10.0.2.2:8005')
+                 : 'https://warap-onescompany.duckdns.org',
            ),
        _client = client ?? http.Client(),
        _internetAccessCheck =

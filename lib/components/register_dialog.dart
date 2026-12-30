@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'phone_country_field.dart';
 import '../services/api.dart';
+import '../pages/whatsapp_otp_page.dart';
 
 class RegisterDialog extends StatefulWidget {
   const RegisterDialog({required this.onRegistered, super.key});
@@ -17,6 +18,14 @@ class _RegisterDialogState extends State<RegisterDialog> {
   bool showPassword = false;
   String countryCode = 'CM';
   String? error;
+
+  @override
+  void dispose() {
+    phone.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Créer un compte'),
@@ -83,15 +92,23 @@ class _RegisterDialogState extends State<RegisterDialog> {
                   error = null;
                 });
                 try {
-                  final result = await api.post('/api/users/register', {
-                    'telephone': phoneNumberForApi(phone.text, countryCode),
-                    'motDePasse': password.text,
+                  final navigator = Navigator.of(context);
+                  final telephone = phoneNumberForApi(phone.text, countryCode);
+                  await api.post('/api/users/registration/request-code', {
+                    'telephone': telephone,
                   });
-                  final id = result['id']?.toString();
-                  if (id == null)
-                    throw Exception('Identifiant utilisateur absent');
+                  if (!mounted) return;
+                  final id = await navigator.push<String>(
+                    MaterialPageRoute<String>(
+                      builder: (_) => WhatsappOtpPage.registration(
+                        telephone: telephone,
+                        password: password.text,
+                      ),
+                    ),
+                  );
+                  if (id == null) return;
                   widget.onRegistered(id);
-                  if (mounted) Navigator.pop(context);
+                  if (mounted) navigator.pop();
                 } catch (e) {
                   setState(
                     () => error = e.toString().replaceFirst('Exception: ', ''),
